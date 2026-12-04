@@ -451,6 +451,19 @@
         html.dark ::-webkit-scrollbar-thumb:hover {
             background: #475569;
         }
+
+        /* Rule Instant Search Highlight */
+        .rule-hl {
+            background-color: #fef08a;
+            color: #0f172a;
+            padding: 0 3px;
+            border-radius: 4px;
+            font-weight: 700;
+        }
+        html.dark .rule-hl {
+            background-color: rgba(250, 204, 21, 0.28) !important;
+            color: #fef08a !important;
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col bg-slate-50 text-slate-800 antialiased">
@@ -4836,6 +4849,7 @@
         let activeRuleDetailTab = 'theory'; // 'theory' | 'quiz'
         let ruleQuizViewMode = 'single';    // 'single' | 'all'
         let rulesSearchQuery = '';
+        let rulesDisplayMode = 'lesson';    // 'lesson' | 'cheatsheet'
         let ruleQuizState = {};             // { [ruleId]: { answers: { [qIdx]: optIdx }, currentIdx: 0 } }
 
         const ENGLISH_RULES_DATA = [
@@ -4847,14 +4861,14 @@
         "icon": "fa-wave-square",
         "accent": "blue",
         "shortDesc": "Cách đếm âm tiết và quy tắc nhấn trọng âm từ 2 âm tiết & hậu tố",
-        "title": "Âm tiết & Quy tắc Trọng âm",
-        "formula": "Danh từ / Tính từ 2 âm tiết – thường nhấn âm 1 | Động từ 2 âm tiết – thường nhấn âm 2 | Gặp đuôi -tion, -sion, -ic, -ial, -ity – nhấn ngay âm trước đuôi | Gặp đuôi -ee, -eer, -ese – nhấn ngay chính đuôi đó",
-        "summary": "Âm tiết là số nhịp khi đọc một từ. Trọng âm là âm tiết đọc mạnh, cao và rõ hơn các âm còn lại.",
+        "title": "Âm tiết",
+        "formula": "Danh từ / Tính từ 2 âm tiết – thường nhấn âm 1. | Động từ 2 âm tiết – thường nhấn âm 2. | Gặp đuôi -ic, -ial, -ion, -age, -ity – nhấn ngay âm trước đuôi. | Gặp đuôi -ee, -eer, -ese, -ique, -aire – nhấn ngay chính đuôi đó.",
+        "summary": "Âm tiết là trong tiếng anh là bộ phận tạo nên từ, chứa âm thanh. Thực tế, một từ có thể chứa một hoặc nhiều âm tiết.",
         "points": [
             {
                 "heading": "Cách đếm âm tiết cực nhanh",
                 "bullets": [
-                    "Đặt tay dưới cằm rồi đọc từ: cằm hạ xuống bao nhiêu lần = bấy nhiêu âm tiết.",
+                    "Đọc 1 từ phát ra bao nhiêu chữ thì bấy nhiêu âm tiết → (restaurant - res-tau-rant - có 3 âm tiết).",
                     "Chữ \"e\" đứng cuối từ thường là âm câm → KHÔNG tính là 1 âm tiết (VD: make = 1 âm tiết).",
                     "Mỗi âm tiết luôn chứa ít nhất 1 nguyên âm phát ra thành tiếng."
                 ],
@@ -4892,7 +4906,7 @@
                 ]
             },
             {
-                "heading": "Bảng quy tắc đánh Trọng âm & Hậu tố hay gặp",
+                "heading": "Bảng quy tắc phát âm & Hậu tố hay gặp",
                 "rows": [
                     {
                         "rule": "Danh từ & Tính từ (2 âm)",
@@ -4906,23 +4920,23 @@
                     },
                     {
                         "rule": "Nhấn ngay trước đuôi",
-                        "detail": "Gặp các đuôi: -tion, -sion, -ic, -ian, -ial, -ity",
+                        "detail": "-ic, -ial, -ion, -age, -ity",
                         "example": "nation (NA-tion) • location (lo-CA-tion) • economic (e-co-NOM-ic) • ability (a-BI-li-ty)"
                     },
                     {
                         "rule": "Nhấn cách 2 âm từ đuôi lên",
-                        "detail": "Gặp các đuôi: -y, -cy, -ty, -phy, -gy, -al, -ate",
+                        "detail": "-y, -cy, -ty, -phy, -gy, -al, -ate",
                         "example": "family (FAM-i-ly) • photography (pho-TOG-ra-phy) • biology (bi-OL-o-gy)"
                     },
                     {
                         "rule": "Nhấn ngay chính đuôi đó",
-                        "detail": "Gặp các đuôi: -ee, -eer, -ese, -ique, -aire",
+                        "detail": "-ee, -eer, -ese, -ique, -aire",
                         "example": "employee (em-ploy-EE) • engineer (en-gi-NEER) • Vietnamese (Viet-nam-ESE)"
                     }
                 ]
             }
         ],
-        "tip": "\Danh – Tính nhấn có 2 âm tiết nhấn - âm 1, \Động có 2 âm tiết nhấn - âm 2, \áp dụng đúng cho khoảng 80% từ có 2 âm tiết thông dụng.",
+        "tip": "Danh – Tính từ 2 âm tiết nhấn âm 1, Động từ 2 âm tiết nhấn âm 2 (áp dụng đúng cho khoảng 80% từ 2 âm tiết thông dụng).",
         "quiz": [
             {
                 "q": "Bài tập 1: Từ \"Review\" có bao nhiêu âm tiết?",
@@ -5132,31 +5146,31 @@
         "icon": "fa-volume-high",
         "accent": "indigo",
         "shortDesc": "Bật rõ âm cuối t, k, s, z, ch, sh để không bị nhầm nghĩa từ",
-        "title": "Âm đuôi (Ending Sounds)",
-        "formula": "Luôn đọc rõ phụ âm cuối để không bị nhầm nghĩa (VD: like ≠ life ≠ line) | 4 âm đuôi hay gặp nhất cần bật rõ: t, k, s, z | 6 âm bật hơi cuối từ cần bật nhẹ: p, t, k, b, d, g",
-        "summary": "Khác với tiếng Việt, tiếng Anh bắt buộc đọc rõ phụ âm cuối để phân biệt nghĩa từ và giúp nối âm tự nhiên.",
+        "title": "Âm đuôi",
+        "formula": "Luôn đọc rõ phụ âm cuối để không bị nhầm nghĩa. | 4 âm đuôi hay gặp nhất cần bật rõ: t, k, s, z. | 6 âm bật hơi cuối từ cần bật nhẹ: p, t, k, b, d, g.",
+        "summary": "Âm đuôi là một yếu tố quan trọng, ảnh hưởng trực tiếp đến khả năng nghe-hiểu và hiện tượng nối âm.",
         "points": [
             {
                 "heading": "4 nhóm âm đuôi dễ nhầm cần phân biệt rõ",
                 "rows": [
                     {
-                        "rule": "Nhóm 1: t – k – f",
+                        "rule": "t – k – f",
                         "detail": "Đọc cùng vần đầu, chỉ khác âm cuối cùng",
                         "example": "light (t) • like (k) • life (f)"
                     },
                     {
-                        "rule": "Nhóm 2: s – t – st",
+                        "rule": "s – t – st",
                         "detail": "Xì nhẹ chữ s và bật rõ chữ t ở cuối",
                         "example": "miss (s) • meet (t) • mist (st)"
                     },
                     {
-                        "rule": "Nhóm 3: t – ch – sh",
+                        "rule": "t – ch – sh",
                         "detail": "Phân biệt rõ 3 đuôi: t, ch và sh",
                         "example": "what (t) • watch (ch) • wash (sh)"
                     },
                     {
-                        "rule": "Nhóm 4: Âm bật hơi",
-                        "detail": "Bật nhẹ rõ ràng 6 âm cuối: p, t, k, b, d, g | Phân biệt: like (thích) ≠ life (cuộc sống) ≠ line (đường kẻ)",
+                        "rule": "Âm bật hơi",
+                        "detail": "Bật nhẹ rõ ràng 6 âm cuối: p, t, k, b, d, g",
                         "example": "stop (p) • cat (t) • book (k) • job (b) • good (d) • bag (g)"
                     }
                 ]
@@ -5326,7 +5340,7 @@
         "accent": "violet",
         "shortDesc": "Chỉ cần nhìn chữ cuối: /id/ (Tiền Đô), /t/ (Khi Sang Sông...), còn lại /d/",
         "title": "Quy tắc phát âm đuôi -ed",
-        "formula": "Đọc /id/ khi từ tận cùng là: t, d (Mẹo: Tiền Đô) | Đọc /t/ khi từ tận cùng là: k, s, sh, p, ch, th, f (Mẹo: Khi Sang Sông Phải Chờ Thu Phí) | Đọc /d/ với tất cả các chữ cái còn lại",
+        "formula": "Đọc /id/ khi từ tận cùng là: t, d. (Mẹo: Tiền Đô) | Đọc /t/ khi từ tận cùng là: k, s, sh, p, ch, th, f (Mẹo: Khi Sang Sông Phải Chờ Thu Phí). | Đọc /d/: các chữ cái còn lại.",
         "summary": "Chỉ cần nhìn chữ cái cuối của động từ gốc (trước khi thêm -ed) là biết ngay cách đọc chuẩn.",
         "points": [
             {
@@ -5340,7 +5354,7 @@
                     {
                         "rule": "2. Đọc là /t/",
                         "detail": "Tận cùng là: k, s, sh, p, ch, th, f | Mẹo: \"Khi Sang Sông Phải Chờ Thu Phí\"",
-                        "example": "cooked • kissed • washed • stopped • watched • sniffed"
+                        "example": "cooked • kissed • washed • stopped • watched • fixed • danced • laughed"
                     },
                     {
                         "rule": "3. Đọc là /d/",
@@ -5535,8 +5549,8 @@
         "icon": "fa-link",
         "accent": "cyan",
         "shortDesc": "Ghép phụ âm cuối + nguyên âm đầu (u, e, o, a, i) cho câu đọc mượt mà",
-        "title": "Quy tắc Nối âm (Linking Sounds)",
-        "formula": "5 nguyên âm cần nhớ: u, e, o, a, i (Mẹo: uể oải) | Từ trước kết thúc bằng phụ âm + từ sau bắt đầu bằng nguyên âm → ghép đọc liền nhau (VD: an apple → a-napple) | Hai phụ âm giống nhau đứng cạnh nhau → đọc gộp thành 1 âm (VD: black cat)",
+        "title": "Quy tắc Nối âm",
+        "formula": "5 nguyên âm cần nhớ: u, e, o, a, i (Mẹo: uể oải). | Từ trước kết thúc bằng phụ âm + từ sau bắt đầu bằng nguyên âm → ghép đọc liền nhau. | Hai phụ âm giống nhau đứng cạnh nhau → đọc gộp thành 1 âm.",
         "summary": "Nối âm giúp nói tiếng Anh trôi chảy, đỡ tốn hơi và nghe hiểu người bản xứ dễ dàng hơn.",
         "points": [
             {
@@ -5735,7 +5749,7 @@
         "accent": "emerald",
         "shortDesc": "Phân biệt đếm được / không đếm được, mạo từ a/an/the và đuôi nhận biết",
         "title": "Danh từ (Nouns) & Mạo từ a / an / the",
-        "formula": "Danh từ đếm được số ít (1 cái): thêm a hoặc an phía trước (dùng an trước âm u, e, o, a, i hoặc h câm) | Danh từ đếm được số nhiều (từ 2 cái trở lên): thêm -s (tận cùng o, s, z, ch, x, sh thêm -es) | Danh từ không đếm được (water, time, information...): KHÔNG dùng a/an và KHÔNG thêm s/es",
+        "formula": "Danh từ đếm được số ít (1 cái): thêm a hoặc an phía trước (dùng an trước âm u, e, o, a, i hoặc h câm). | Danh từ đếm được số nhiều (từ 2 cái trở lên): thêm -s (tận cùng o, s, z, ch, x, sh thêm -es). | Danh từ không đếm được (water, time, information...): KHÔNG dùng a/an và KHÔNG thêm s/es.",
         "summary": "Danh từ (N) chỉ người, vật, địa điểm, sự việc, khái niệm. Thường làm Chủ ngữ, Tân ngữ, hoặc đứng sau mạo từ (a/an/the) và tính từ.",
         "points": [
             {
@@ -5747,9 +5761,14 @@
                         "example": "a bus • an applicant • an hour • a university"
                     },
                     {
-                        "rule": "Đếm được — Số nhiều",
-                        "detail": "Thêm -s vào cuối từ | Tận cùng o, s, z, ch, x, sh → thêm -es",
+                        "rule": "Đếm được — Số nhiều (cơ bản)",
+                        "detail": "Thêm -s / -es vào cuối từ | Tận cùng o, s, z, ch, x, sh → thêm -es",
                         "example": "buses • applicants • watches"
+                    },
+                    {
+                        "rule": "Số nhiều đuôi -y & -f / -fe",
+                        "detail": "Phụ âm + y → đổi y thành -ies (nguyên âm + y chỉ thêm -s) | Đuôi -f / -fe → đổi thành -ves",
+                        "example": "city → cities • company → companies • day → days • leaf → leaves • knife → knives"
                     },
                     {
                         "rule": "Không đếm được",
@@ -5758,8 +5777,8 @@
                     },
                     {
                         "rule": "Mạo từ \"The\"",
-                        "detail": "Dùng được cho CẢ đếm được và không đếm được khi đối tượng đã xác định rõ",
-                        "example": "the book • the water"
+                        "detail": "Dùng cho cả đếm được & không đếm được khi đối tượng đã xác định, đã nhắc trước đó, là vật duy nhất hoặc so sánh nhất",
+                        "example": "the book • the water • the sun • the moon • the best"
                     }
                 ]
             },
@@ -5767,14 +5786,14 @@
                 "heading": "Dấu hiệu nhận biết Danh từ qua Đuôi phổ biến",
                 "rows": [
                     {
-                        "rule": "Đuôi chỉ NGƯỜI",
-                        "detail": "-er, -or, -ist (Danh từ đếm được)",
-                        "example": "teacher • doctor • director • artist • tourist"
+                        "rule": "Đuôi chỉ người (đếm được)",
+                        "detail": "-or, -er",
+                        "example": "doctor • director • teacher"
                     },
                     {
-                        "rule": "Đuôi chỉ SỰ VẬT / KHÁI NIỆM",
-                        "detail": "-tion, -ment, -ness, -ity, -ship",
-                        "example": "information • decision • movement • happiness • ability • internship"
+                        "rule": "Đuôi chỉ sự vật sự việc (thường không đếm được)",
+                        "detail": "-ment, -tion",
+                        "example": "information • decision • movement"
                     }
                 ]
             }
@@ -5990,25 +6009,25 @@
         "accent": "teal",
         "shortDesc": "Vị trí đặt tính từ trước danh từ / sau to be và các đuôi tính từ hay gặp",
         "title": "Tính từ (Adjectives)",
-        "formula": "Đứng TRƯỚC danh từ (ngược với tiếng Việt) – VD: a good job (một công việc tốt) | Đứng SAU động từ to be (am/is/are) hoặc look, feel, seem – VD: She is friendly | Đi với danh từ không đếm được thì bỏ a/an – VD: useful information",
-        "summary": "Tính từ (Adj) miêu tả đặc điểm, tính chất của người hoặc sự vật. Tiếng Anh luôn đặt Tính từ đứng TRƯỚC Danh từ (ngược tiếng Việt).",
+        "formula": "Đứng TRƯỚC danh từ (ngược với tiếng Việt) – A good job (một công việc tốt). | Đứng sau động từ To be (am / is / are) hoặc động từ nối – She is friendly (Cô ấy thân thiện). | Đi với danh từ không đếm được thì bỏ a/an – Useful information (thông tin hữu ích).",
+        "summary": "Tính từ (Adj) là những từ chỉ đặc điểm, tính chất của sự vật, sự việc. Luôn đặt Tính từ đứng trước Danh từ.",
         "points": [
             {
                 "heading": "Vị trí chuẩn của Tính từ trong câu",
                 "rows": [
                     {
-                        "rule": "1. Đứng TRƯỚC Danh từ",
+                        "rule": "Đứng trước Danh từ",
                         "detail": "a / an + Tính từ + Danh từ đếm được số ít",
                         "example": "a beautiful girl • a handsome boy • a new car"
                     },
                     {
-                        "rule": "2. Trước Danh từ KHÔNG đếm được",
+                        "rule": "Trước Danh từ không đếm được",
                         "detail": "Tính từ + Danh từ (BỎ a / an)",
                         "example": "useful information • relevant information"
                     },
                     {
-                        "rule": "3. Đứng SAU động từ nối",
-                        "detail": "Sau to be (am/is/are), look, feel, seem, become",
+                        "rule": "Đứng sau động từ nối",
+                        "detail": "Sau: To be (am / is / are) và các động từ nối look, feel, seem, become, very,...",
                         "example": "She looks confident • It is useful"
                     }
                 ]
@@ -6030,6 +6049,11 @@
                         "rule": "-al / -ic / -y",
                         "detail": "Rất phổ biến trong giao tiếp và bài thi",
                         "example": "professional • basic • economic • friendly • happy"
+                    },
+                    {
+                        "rule": "-ing / -ed (Cảm xúc)",
+                        "detail": "-ing: mô tả bản chất sự vật/người gây ra cảm giác | -ed: mô tả cảm xúc của người bị tác động",
+                        "example": "interesting / interested • boring / bored • tiring / tired"
                     }
                 ]
             }
@@ -6177,10 +6201,10 @@
         "group": "Từ loại",
         "icon": "fa-bolt",
         "accent": "amber",
-        "shortDesc": "3 nhóm chia động từ V0, To-V, V-ing và các đuôi động từ phổ biến",
-        "title": "Động từ (V0 / To-V / V-ing)",
-        "formula": "Nhóm 1 (can, could, will, should, must) → đi với động từ nguyên mẫu V0 | Nhóm 2 (want, need, plan, decide, would like) → đi với to + V0 | Nhóm 3 (enjoy, love, like, finish, suggest) → đi với V-ing",
-        "summary": "Động từ (V) chỉ hành động hoặc trạng thái. Đứng sau Chủ ngữ trong câu cơ bản (S + V + O).",
+        "shortDesc": "3 nhóm chia động từ Vo, To-V, V-ing và các đuôi động từ phổ biến",
+        "title": "Động từ (Vo / To-V / V-ing)",
+        "formula": "Nhóm 1 (can, could, will, should, must) → đi với động từ nguyên mẫu Vo. | Nhóm 2 (want, need, plan, decide, would like) → đi với to + Vo. | Nhóm 3 (enjoy, love, like, finish, suggest) → đi với V-ing.",
+        "summary": "Động từ (V) là từ chỉ hành động, những gì bạn có thể làm. Đứng sau Chủ ngữ trong câu cơ bản (S + V + O).",
         "points": [
             {
                 "heading": "Bảng 3 nhóm chia Động từ bắt buộc thuộc",
@@ -6191,7 +6215,7 @@
                 ],
                 "rows": [
                     {
-                        "rule": "1. Nguyên mẫu (V0)",
+                        "rule": "1. Nguyên mẫu (Vo)",
                         "leftList": [
                             {
                                 "word": "can",
@@ -6214,8 +6238,7 @@
                                 "vi": "phải"
                             }
                         ],
-                        "targetBadge": "+ V0",
-                        "detail": "Động từ nguyên mẫu (giữ nguyên gốc, không thêm gì)",
+                        "targetBadge": " Vo",
                         "example": "We will hire • You should apply • I can help"
                     },
                     {
@@ -6242,8 +6265,7 @@
                                 "vi": "muốn (lịch sự)"
                             }
                         ],
-                        "targetBadge": "+ to + V0",
-                        "detail": "Thêm \"to\" rồi giữ nguyên động từ gốc",
+                        "targetBadge": " To + Vo",
                         "example": "I want to eat • We plan to visit • They need to offer"
                     },
                     {
@@ -6270,8 +6292,7 @@
                                 "vi": "đề xuất"
                             }
                         ],
-                        "targetBadge": "+ V-ing",
-                        "detail": "Thêm đuôi -ing vào sau động từ",
+                        "targetBadge": " V-ing",
                         "example": "I enjoy sleeping • Tom finishes doing • He suggests buying"
                     }
                 ]
@@ -6290,9 +6311,29 @@
                         "example": "create • operate • widen • simplify • clarify"
                     }
                 ]
+            },
+            {
+                "heading": "Cấu trúc mở rộng hay gặp trong giao tiếp & bài thi",
+                "rows": [
+                    {
+                        "rule": "let / make + O + Vo",
+                        "detail": "Để ai làm gì (let) / Bắt, khiến ai làm gì (make) → động từ theo sau giữ nguyên Vo",
+                        "example": "let me go • make him laugh"
+                    },
+                    {
+                        "rule": "stop + V-ing ≠ stop + to V",
+                        "detail": "stop + V-ing: dừng hẳn việc đang làm | stop + to V: dừng lại để làm việc khác",
+                        "example": "stop smoking (bỏ thuốc) • stop to buy water (dừng lại để mua nước)"
+                    },
+                    {
+                        "rule": "remember / forget",
+                        "detail": "+ V-ing: nhớ/quên việc ĐÃ làm | + to V: nhớ/quên PHẢI làm việc gì",
+                        "example": "remember locking the door (nhớ đã khóa) • remember to lock the door (nhớ phải khóa)"
+                    }
+                ]
             }
         ],
-        "tip": "Chỉ cần nhớ đúng 3 nhóm 5 từ khóa: can/could/will/should/must + V0 | want/need/plan/decide/would like + to V | enjoy/love/like/finish/suggest + V-ing.",
+        "tip": "Chỉ cần nhớ đúng 3 nhóm 5 từ khóa: can/could/will/should/must + Vo | want/need/plan/decide/would like + to V | enjoy/love/like/finish/suggest + V-ing.",
         "quiz": [
             {
                 "q": "Câu 1: \"I want ___ (be) a chef in the future.\"",
@@ -6347,7 +6388,7 @@
                     "hired"
                 ],
                 "answer": 0,
-                "explain": "Sau động từ khuyết thiếu \"will\" luôn giữ nguyên V0: will hire."
+                "explain": "Sau động từ khuyết thiếu \"will\" luôn giữ nguyên Vo: will hire."
             },
             {
                 "q": "Câu 6: \"My mom loves ___ (assist) the neighbors.\"",
@@ -6380,7 +6421,7 @@
                     "applied"
                 ],
                 "answer": 0,
-                "explain": "Sau động từ khuyết thiếu \"should\" luôn dùng V0: should apply."
+                "explain": "Sau động từ khuyết thiếu \"should\" luôn dùng Vo: should apply."
             },
             {
                 "q": "Câu 9: \"We need ___ (get) up early tomorrow.\"",
@@ -6424,7 +6465,7 @@
                     "picked up"
                 ],
                 "answer": 0,
-                "explain": "Sau \"will\" luôn dùng V0: will pick up."
+                "explain": "Sau \"will\" luôn dùng Vo: will pick up."
             },
             {
                 "q": "Câu 13: \"She starts ___ (cook) at 5 PM.\"",
@@ -6501,7 +6542,7 @@
                     "Câu đã đúng"
                 ],
                 "answer": 1,
-                "explain": "Sau động từ khuyết thiếu \"can't\" luôn dùng V0 → sửa \"waiting\" thành \"wait\"."
+                "explain": "Sau động từ khuyết thiếu \"can't\" luôn dùng Vo → sửa \"waiting\" thành \"wait\"."
             },
             {
                 "q": "Tìm & sửa lỗi sai: \"I suggest to go home after the meeting.\"",
@@ -6519,61 +6560,69 @@
     {
         "id": "dai-tu",
         "num": "08",
-        "category": "Đại từ (S / O)",
+        "category": "Đại từ",
         "group": "Từ loại",
         "icon": "fa-people-arrows",
         "accent": "rose",
         "shortDesc": "Bảng 7 cặp đại từ Chủ ngữ – Tân ngữ và cách chọn vị trí trong câu",
-        "title": "Đại từ Chủ ngữ & Đại từ Tân ngữ (Pronouns)",
-        "formula": "Đứng TRƯỚC động từ → dùng Đại từ Chủ ngữ: I, you, we, they, he, she, it | Đứng SAU động từ hoặc giới từ (to, with, of, at...) → dùng Đại từ Tân ngữ: me, you, us, them, him, her, it",
-        "summary": "Đại từ (Pron) dùng để thay thế cho danh từ đã nhắc đến trước đó để tránh lặp từ.",
+        "title": "Đại từ",
+        "formula": "Đứng trước động từ → dùng Đại từ Chủ ngữ: I, you, we, they, he, she, it. | Đứng sau động từ hoặc giới từ → dùng Đại từ Tân ngữ: me, you, us, them, him, her, it.",
+        "summary": "Đại từ (Pron) là những từ dùng để thay thế cho danh từ hoặc cụm danh từ khác, tránh để lặp từ.",
         "points": [
             {
-                "heading": "Bảng 7 cặp Đại từ Chủ ngữ – Tân ngữ bắt buộc thuộc",
+                "heading": "Bảng 7 cặp Đại từ Chủ ngữ (S) & Đại từ Tân ngữ (O)",
+                "tableType": "pronoun",
                 "rows": [
                     {
-                        "rule": "I → Me",
-                        "detail": "Tôi / Mình",
+                        "subject": "I",
+                        "object": "Me",
+                        "meaning": "Tôi / Tớ / Mình",
                         "example": "I like this hotel • The staff helped me"
                     },
                     {
-                        "rule": "You → You",
-                        "detail": "Bạn / Các bạn",
+                        "subject": "You",
+                        "object": "You",
+                        "meaning": "Bạn / Các bạn",
                         "example": "You are friendly • We will meet you tomorrow"
                     },
                     {
-                        "rule": "We → Us",
-                        "detail": "Chúng tôi / Chúng ta",
+                        "subject": "We",
+                        "object": "Us",
+                        "meaning": "Chúng tôi / Chúng ta",
                         "example": "We love to travel • Please help us"
                     },
                     {
-                        "rule": "They → Them",
-                        "detail": "Họ / Bọn họ",
+                        "subject": "They",
+                        "object": "Them",
+                        "meaning": "Họ / Bọn họ / Chúng nó",
                         "example": "They invited us • Everyone respects them"
                     },
                     {
-                        "rule": "He → Him",
-                        "detail": "Anh ấy / Ông ấy",
+                        "subject": "He",
+                        "object": "Him",
+                        "meaning": "Anh ấy / Ông ấy",
                         "example": "He works at the station • I saw him yesterday"
                     },
                     {
-                        "rule": "She → Her",
-                        "detail": "Cô ấy / Bà ấy",
+                        "subject": "She",
+                        "object": "Her",
+                        "meaning": "Cô ấy / Bà ấy",
                         "example": "She is going to the station • Everyone likes her"
                     },
                     {
-                        "rule": "It → It",
-                        "detail": "Nó (vật, con vật)",
+                        "subject": "It",
+                        "object": "It",
+                        "meaning": "Nó (vật, con vật, ý niệm,...)",
                         "example": "It is a new system • I love it"
                     }
                 ]
             },
             {
-                "heading": "3 Quy tắc chọn vị trí chuẩn 100%",
+                "heading": "Quy tắc chọn vị trí Đại từ",
                 "bullets": [
-                    "Đứng TRƯỚC động từ → Chọn Đại từ Chủ ngữ (I, you, we, they, he, she, it).",
-                    "Đứng SAU động từ (help, meet, see, like, invite, know...) → Chọn Đại từ Tân ngữ (me, you, us, them, him, her, it).",
-                    "Đứng SAU giới từ (to, with, of, about, at, for...) → Chọn Đại từ Tân ngữ (VD: talk to her, go with them, a photo of us)."
+                    "Đứng trước động từ → Chọn Đại từ Chủ ngữ (I, you, we, they, he, she, it).",
+                    "Đứng sau động từ → Chọn Đại từ Tân ngữ (me, you, us, them, him, her, it).",
+                    "Đứng sau giới từ → Chọn Đại từ Tân ngữ (me, you, us, them, him, her, it)."
                 ]
             }
         ],
@@ -6749,37 +6798,42 @@
     {
         "id": "hien-tai-don",
         "num": "09",
-        "category": "Hiện tại đơn & SVO",
+        "category": "Hiện tại đơn",
         "group": "Các thì",
         "icon": "fa-calendar-check",
         "accent": "blue",
         "shortDesc": "Tách rõ 2 bảng Động từ thường & To be, quy tắc thêm -es và dấu hiệu",
-        "title": "Thì Hiện Tại Đơn (Present Simple) & SVO",
-        "formula": "Động từ thường: I / You / We / They dùng V0 (phủ định: don't) – He / She / It thêm s/es (phủ định: doesn't) | Động từ To be: I + am – He / She / It + is – You / We / They + are | Thêm -es khi động từ kết thúc bằng: o, s, z, ch, x, sh và một số từ có ss",
-        "summary": "Diễn tả thói quen lặp lại, sự thật hiển nhiên, chân lý, hoặc lịch trình cố định (tàu xe, thời khóa biểu).",
+        "title": "Thì Hiện Tại Đơn (Present Simple)",
+        "formula": "Cấu trúc: S + V + O.| HTD dùng khi: diễn tả thói quen lặp lại (always, usually, often, sometimes, every day, in the morning,...)",
+        "summary": "HTD diễn tả thói quen lặp lại, sự thật hiển nhiên, chân lý, hoặc lịch trình cố định (tàu xe, thời khóa biểu).",
         "points": [
             {
                 "heading": "Bảng 1: Công thức với Động từ thường (V thường)",
                 "rows": [
                     {
                         "rule": "Khẳng định (+)",
-                        "detail": "I / You / We / They / Số nhiều + V0 | He / She / It / Số ít + V(s/es)",
+                        "detail": "I / You / We / They / Số nhiều + Vo | He / She / It / Số ít + V(s/es)",
                         "example": "I book a flight • He travels every week"
                     },
                     {
                         "rule": "Phủ định (-)",
-                        "detail": "I / You / We / They + don't + V0 | He / She / It + doesn't + V0",
+                        "detail": "I / You / We / They + don't + Vo | He / She / It + doesn't + Vo",
                         "example": "They don't arrive late • She doesn't book a room"
                     },
                     {
                         "rule": "Câu hỏi (?)",
-                        "detail": "Do + I / you / we / they + V0? | Does + he / she / it + V0?",
+                        "detail": "Do + I / you / we / they + Vo? | Does + he / she / it + Vo?",
                         "example": "Do you pack your suitcase? • Does he fly often?"
                     },
                     {
                         "rule": "Quy tắc thêm -es",
-                        "detail": "Tận cùng bằng: o, s, z, ch, x, sh (và một số từ có ss) → thêm -es | Các động từ còn lại → chỉ thêm -s",
+                        "detail": "Tận cùng bằng: o, s, z, ch, x, sh → thêm -es | Các động từ còn lại → chỉ thêm -s",
                         "example": "go → goes • buzz → buzzes • watch → watches • fix → fixes • wash → washes • pass → passes"
+                    },
+                    {
+                        "rule": "Quy tắc với đuôi -y",
+                        "detail": "Phụ âm + y → đổi y thành -ies | Nguyên âm + y → chỉ thêm -s",
+                        "example": "study → studies • fly → flies • try → tries • play → plays • buy → buys"
                     }
                 ]
             },
@@ -6787,24 +6841,24 @@
                 "heading": "Bảng 2: Công thức với Động từ To be (am / is / are)",
                 "rows": [
                     {
-                        "rule": "Cách chia To be",
-                        "detail": "I + am | He / She / It / Số ít + is | You / We / They / Số nhiều + are",
-                        "example": "I am a student • She is friendly • They are English"
-                    },
-                    {
                         "rule": "Khẳng định (+)",
-                        "detail": "S + am / is / are + Danh từ / Tính từ / Nơi chốn",
+                        "detail": "S + Vbe (am / is / are) + n/adj",
                         "example": "My mother is a cook • My mom is on the bus"
                     },
                     {
                         "rule": "Phủ định (-)",
-                        "detail": "I + am not | He / She / It + isn't | You / We / They + aren't",
+                        "detail": "S + Vbe (am / is / are) + not + n/adj",
                         "example": "They aren't Spanish • He isn't late"
                     },
                     {
                         "rule": "Câu hỏi (?)",
-                        "detail": "Am / Is / Are + S + Danh từ / Tính từ? | Đảo To be ra đầu câu, KHÔNG mượn Do / Does",
+                        "detail": "Vbe (am / is / are) + S + n/adj?|Đảo To be ra đầu câu không mượn Do / Does",
                         "example": "Are you ready? • Is she at the hotel?"
+                    },
+                    {
+                        "rule": "Cách chia To be",
+                        "detail": "I + am| He / She / It / Số ít + is| You / We / They / Số nhiều + are",
+                        "example": "I am a student • She is friendly • They are English"
                     }
                 ]
             },
@@ -6816,7 +6870,7 @@
                 ]
             }
         ],
-        "tip": "Mẹo thêm -es: nhớ 6 đuôi o, s, z, ch, x, sh và một số từ có ss (pass → passes). Lưu ý: khi đã mượn don't / doesn't / Do / Does thì động từ chính luôn trở về nguyên mẫu V0!",
+        "tip": "Mẹo thêm -es: nhớ 6 đuôi o, s, z, ch, x, sh và một số từ có ss (pass → passes). Lưu ý: khi đã mượn don't / doesn't / Do / Does thì động từ chính luôn trở về nguyên mẫu Vo!",
         "quiz": [
             {
                 "q": "Câu 1: \"They ___ (take) the bus to work every day.\"",
@@ -6827,7 +6881,7 @@
                     "took"
                 ],
                 "answer": 0,
-                "explain": "Chủ ngữ \"They\" (số nhiều) → giữ nguyên V0: take."
+                "explain": "Chủ ngữ \"They\" (số nhiều) → giữ nguyên Vo: take."
             },
             {
                 "q": "Câu 2: \"I ___ (not/like) the food at the restaurant.\"",
@@ -6838,7 +6892,7 @@
                     "not like"
                 ],
                 "answer": 1,
-                "explain": "Chủ ngữ \"I\" dùng trợ động từ phủ định \"don't + V0\": don't like."
+                "explain": "Chủ ngữ \"I\" dùng trợ động từ phủ định \"don't + Vo\": don't like."
             },
             {
                 "q": "Câu 3: \"He ___ (go) to the office at 8 am.\"",
@@ -6882,7 +6936,7 @@
                     "Do you checks in"
                 ],
                 "answer": 2,
-                "explain": "Câu hỏi với động từ thường và chủ ngữ \"you\" → Do you + V0: Do you check in?"
+                "explain": "Câu hỏi với động từ thường và chủ ngữ \"you\" → Do you + Vo: Do you check in?"
             },
             {
                 "q": "Câu 7: \"We often ___ (watch) television in the evenings.\"",
@@ -6893,7 +6947,7 @@
                     "watched"
                 ],
                 "answer": 0,
-                "explain": "Chủ ngữ \"We\" → giữ nguyên V0: watch."
+                "explain": "Chủ ngữ \"We\" → giữ nguyên Vo: watch."
             },
             {
                 "q": "Câu 8: \"She ___ (read) a book every night.\"",
@@ -6937,7 +6991,7 @@
                     "preferred"
                 ],
                 "answer": 0,
-                "explain": "Chủ ngữ \"I\" → giữ nguyên V0: prefer."
+                "explain": "Chủ ngữ \"I\" → giữ nguyên Vo: prefer."
             },
             {
                 "q": "Câu 12: \"___ (she/confirm) your ticket?\"",
@@ -6948,7 +7002,7 @@
                     "Is she confirm"
                 ],
                 "answer": 2,
-                "explain": "Câu hỏi chủ ngữ \"she\" → Does she + V0 (bỏ s): Does she confirm?"
+                "explain": "Câu hỏi chủ ngữ \"she\" → Does she + Vo (bỏ s): Does she confirm?"
             },
             {
                 "q": "Câu 13: \"The train usually ___ (leave) at 6pm.\"",
@@ -6970,7 +7024,7 @@
                     "isn't understand"
                 ],
                 "answer": 2,
-                "explain": "Phủ định ngôi thứ 3 số ít → doesn't + V0: doesn't understand."
+                "explain": "Phủ định ngôi thứ 3 số ít → doesn't + Vo: doesn't understand."
             },
             {
                 "q": "Câu 15: \"We never ___ (reserve) our tickets online.\"",
@@ -6981,7 +7035,7 @@
                     "reserved"
                 ],
                 "answer": 0,
-                "explain": "Chủ ngữ \"We\" → giữ nguyên V0: reserve."
+                "explain": "Chủ ngữ \"We\" → giữ nguyên Vo: reserve."
             },
             {
                 "q": "Sắp xếp câu đúng (SVO): (every year / a flight / I / book / to my hometown)",
@@ -7027,7 +7081,7 @@
         "accent": "violet",
         "shortDesc": "Công thức S + am/is/are + V-ing, dấu hiệu nhận biết và bẫy động từ trạng thái",
         "title": "Thì Hiện Tại Tiếp Diễn (Present Continuous)",
-        "formula": "Dùng khi hành động ĐANG xảy ra ngay lúc nói (now, right now, at the moment, Look!, Listen!) | Công thức: I + am + V-ing – He / She / It + is + V-ing – You / We / They + are + V-ing | Lưu ý: Động từ chỉ trạng thái (know, understand, want, need, love, hate...) KHÔNG chia tiếp diễn",
+        "formula": "HTTD dùng khi: hành động đang xảy ra ngay lúc nói (now, right now, at the moment, Look!, Listen!,...). | Lưu ý: Động từ chỉ trạng thái (know, understand, want, need, love, hate...) KHÔNG chia tiếp diễn.",
         "summary": "Diễn tả hành động đang xảy ra ngay lúc nói, hành động tạm thời quanh hiện tại, hoặc kế hoạch chắc chắn đã sắp xếp trong tương lai gần.",
         "points": [
             {
@@ -7237,7 +7291,7 @@
         "accent": "amber",
         "shortDesc": "5 quy tắc thêm -ing, cách gấp đôi chữ cuối, ngoại lệ & cụm động từ (shut down)",
         "title": "Quy tắc thêm đuôi -ing chuẩn xác",
-        "formula": "Động từ thông thường → thêm thẳng -ing vào cuối (VD: work → working) | Tận cùng 1 chữ -e câm → bỏ e rồi thêm -ing (VD: make → making); đuôi -ee giữ nguyên (see → seeing) | Tận cùng bằng -ie → đổi ie thành y rồi thêm -ing (VD: lie → lying) | Từ 1 âm tiết kết thúc [1 nguyên âm + 1 phụ âm] → gấp đôi chữ cuối (VD: run → running, shut → shutting), trừ w, x, y | Cụm động từ 2 từ (shut down, pick up...) → chỉ thêm -ing vào động từ đứng trước (shutting down, picking up)",
+        "formula": "Động từ thông thường → thêm thẳng -ing vào cuối từ (work → working). | Tận cùng 1 chữ -e câm → bỏ e rồi thêm -ing (make → making); đuôi -ee giữ nguyên (see → seeing). | Tận cùng bằng -ie → đổi ie thành y rồi thêm -ing (lie → lying). | Từ 1 âm tiết kết thúc [1 nguyên âm + 1 phụ âm] → gấp đôi chữ cuối (run → running), trừ w, x, y. | Cụm động từ 2 từ (shut down, pick up...) → chỉ thêm -ing vào động từ đứng trước (shutting down,...).",
         "summary": "Tổng hợp đầy đủ 5 quy tắc thêm đuôi -ing, cách nhận biết khi nào gấp đôi phụ âm cuối, 3 trường hợp không gấp đôi và cách chia cụm động từ.",
         "points": [
             {
@@ -7260,13 +7314,18 @@
                     },
                     {
                         "rule": "4. Từ  có 1 âm tiết",
-                        "detail": "Từ có 1 âm tiết, ở cuối từ có 2 chữ [1 chữ trong u, e, o, a, i] + [1 chữ cuối] → gấp đôi chữ cuối rồi thêm -ing",
+                        "detail": "1 âm tiết, 2 chữ cuối là [1 nguyên âm (u,e,o,a,i) + 1 phụ âm] → gấp đôi chữ cuối rồi thêm -ing | Ví dụ: run (u + n) → running",
                         "example": "run → running • sit → sitting • stop → stopping • swim → swimming • shut → shutting"
                     },
                     {
                         "rule": "5. Cụm động từ",
                         "detail": "[Động từ đầu + ing] + [Từ phía sau giữ nguyên]",
                         "example": "shut down → shutting down • pick up → picking up • get up → getting up • turn off → turning off"
+                    },
+                    {
+                        "rule": "6. Từ có 2 âm tiết trở lên",
+                        "detail": "Kết thúc [1 nguyên âm + 1 phụ âm]: Trọng âm rơi vào âm CUỐI → gấp đôi chữ cuối | Trọng âm rơi vào âm ĐẦU → KHÔNG gấp đôi",
+                        "example": "begin → beginning • prefer → preferring • open → opening • listen → listening • visit → visiting"
                     }
                 ]
             },
@@ -7436,6 +7495,95 @@
             { id: 'Thêm -ing', title: 'Phần 4 · Quy tắc thêm -ing', short: 'Thêm -ing', dot: 'bg-amber-500', pill: 'bg-amber-50 text-amber-700 border-amber-200/80' }
         ];
 
+        const RULE_QUICK_CHIPS = [
+            { label: 'Trọng âm', query: 'trọng âm' },
+            { label: 'Đuôi -ed', query: 'đuôi -ed' },
+            { label: 'Nối âm', query: 'nối âm' },
+            { label: 'a / an / the', query: 'mạo từ' },
+            { label: 'Số nhiều bất quy tắc', query: 'bất quy tắc' },
+            { label: 'Tính từ -ing / -ed', query: 'cảm xúc' },
+            { label: 'Vo / to-V / V-ing', query: 'Vo' },
+            { label: 'Đại từ S / O', query: 'đại từ' },
+            { label: 'Hiện tại đơn', query: 'hiện tại đơn' },
+            { label: 'have / has', query: 'have' },
+            { label: 'To be', query: 'to be' },
+            { label: 'Thêm -ing', query: 'thêm -ing' }
+        ];
+
+        function normalizeViSearch(str) {
+            return String(str || '')
+                .toLowerCase()
+                .replace(/đ/g, 'd')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function textMatchesSearch(text, rawQuery) {
+            const nq = normalizeViSearch(rawQuery);
+            if (!nq) return false;
+            const nt = normalizeViSearch(text);
+            if (nt.includes(nq)) return true;
+            const tokens = nq.split(' ').filter(t => t.length >= 2);
+            return tokens.length > 1 && tokens.every(t => nt.includes(t));
+        }
+
+        function highlightTextHtml(plainText, rawQuery = '') {
+            const str = String(plainText || '');
+            const nq = normalizeViSearch(rawQuery);
+            if (!nq) return escapeHtml(str);
+
+            // Build normalized char stream mapped back to original string indices
+            const normChars = [];
+            const origIndices = [];
+            for (let i = 0; i < str.length; i++) {
+                const ch = str[i].toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                for (let j = 0; j < ch.length; j++) {
+                    normChars.push(ch[j]);
+                    origIndices.push(i);
+                }
+            }
+            const normStr = normChars.join('');
+            const terms = normStr.includes(nq)
+                ? [nq]
+                : nq.split(' ').filter(t => t.length >= 2);
+
+            const ranges = [];
+            terms.forEach(term => {
+                if (!term) return;
+                let pos = 0;
+                while ((pos = normStr.indexOf(term, pos)) !== -1) {
+                    const startOrig = origIndices[pos];
+                    const endOrig = origIndices[pos + term.length - 1] + 1;
+                    ranges.push([startOrig, endOrig]);
+                    pos += term.length;
+                }
+            });
+
+            if (ranges.length === 0) return escapeHtml(str);
+            ranges.sort((a, b) => a[0] - b[0]);
+            const merged = [ranges[0]];
+            for (let i = 1; i < ranges.length; i++) {
+                const prev = merged[merged.length - 1];
+                if (ranges[i][0] <= prev[1]) {
+                    prev[1] = Math.max(prev[1], ranges[i][1]);
+                } else {
+                    merged.push(ranges[i]);
+                }
+            }
+
+            let out = '';
+            let cursor = 0;
+            merged.forEach(([s, e]) => {
+                if (s > cursor) out += escapeHtml(str.slice(cursor, s));
+                out += `<mark class="rule-hl">${escapeHtml(str.slice(s, e))}</mark>`;
+                cursor = e;
+            });
+            if (cursor < str.length) out += escapeHtml(str.slice(cursor));
+            return out;
+        }
+
         function getGroupMeta(groupId) {
             return RULE_GROUPS.find(g => g.id === groupId) || RULE_GROUPS[0];
         }
@@ -7475,123 +7623,115 @@
                 .filter(Boolean);
         }
 
-        function formatCleanDetailLine(line) {
-            let safe = escapeHtml(line);
-            // Làm đậm nhẹ nhãn mở đầu như "Mẹo:", "Lưu ý:", "Sau:" — không tạo hộp màu lộn xộn
-            safe = safe.replace(/^(Mẹo:|Lưu ý:|Và các chữ đọc giống:|Gặp các đuôi:|Tận cùng là:|Sau:|Phân biệt:|LƯU Ý QUAN TRỌNG:)/,
-                '<span class="font-semibold text-slate-900">$1</span>');
-            safe = safe.replace(/→/g, '<span class="text-brand-600 font-bold mx-0.5">→</span>');
+        function formatCleanDetailLine(line, highlightQuery = '') {
+            let safe = highlightQuery ? highlightTextHtml(line, highlightQuery) : escapeHtml(line);
+            safe = safe.replace(/^(Mẹo:|Lưu ý:|Ví dụ:|Và các chữ đọc giống:|Gặp các đuôi:|Tận cùng là:|Sau:|Phân biệt:|LƯU Ý QUAN TRỌNG:)/,
+                '<span class="font-bold text-slate-900">$1</span>');
+            safe = safe.replace(/\b(KHÔNG|Bắt buộc)\b/g, '<span class="font-extrabold text-rose-600">$1</span>');
+            safe = safe.replace(/→/g, '<span class="text-brand-600 font-extrabold mx-1">→</span>');
             return safe;
         }
 
-        function renderRuleLabelCell(ruleLabel) {
+        function renderRuleLabelCell(ruleLabel, highlightQuery = '') {
             const text = String(ruleLabel || '');
             let dotHtml = '';
             if (text.includes('(+)')) {
-                dotHtml = '<span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0 mt-1.5"></span>';
+                dotHtml = '<span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0 mt-1.5"></span>';
             } else if (text.includes('(-)')) {
-                dotHtml = '<span class="w-2 h-2 rounded-full bg-rose-500 shrink-0 mt-1.5"></span>';
+                dotHtml = '<span class="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0 mt-1.5"></span>';
             } else if (text.includes('(?)')) {
-                dotHtml = '<span class="w-2 h-2 rounded-full bg-sky-500 shrink-0 mt-1.5"></span>';
+                dotHtml = '<span class="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0 mt-1.5"></span>';
             }
-            return `<div class="flex items-start gap-2">${dotHtml}<span>${escapeHtml(text)}</span></div>`;
+            const labelHtml = highlightQuery ? highlightTextHtml(text, highlightQuery) : escapeHtml(text);
+            return `<div class="flex items-start gap-2">${dotHtml}<span>${labelHtml}</span></div>`;
         }
 
-        function buildRuleTheoryHtml(rule) {
-            // 1. Hộp tóm tắt công thức gọn ở đầu bài
-            const formulaParts = splitFormulaParts(rule.formula);
-            const formulaHtml = formulaParts.length ? `
-                <div class="rounded-2xl bg-brand-50/60 border border-brand-100 px-5 py-4">
-                    <div class="text-[11px] font-extrabold uppercase tracking-wider text-brand-700 mb-2 flex items-center gap-1.5">
+        function renderFormulaCardsHtml(formulaStr, highlightQuery = '') {
+            const formulaParts = splitFormulaParts(formulaStr);
+            if (!formulaParts.length) return '';
+            return `
+                <div class="rounded-2xl bg-brand-50/70 border border-brand-200/70 px-5 py-4">
+                    <div class="text-xs font-extrabold uppercase tracking-wider text-brand-700 mb-2.5 flex items-center gap-1.5">
                         <i class="fa-solid fa-bookmark"></i> Tóm tắt nhanh
                     </div>
-                    <div class="space-y-1.5 text-sm font-medium text-slate-800 leading-relaxed">
-                        ${formulaParts.map(part => `
-                            <div class="flex items-start gap-2">
-                                <span class="text-brand-500 font-bold">•</span>
-                                <span>${formatCleanDetailLine(part)}</span>
-                            </div>
-                        `).join('')}
-                    </div>
-                </div>
-            ` : '';
-
-            // 2. Các phần lý thuyết chính
-            const sectionsHtml = rule.points.map((pt, pIdx) => {
-                const bulletsHtml = (pt.bullets && pt.bullets.length) ? `
-                    <div class="rounded-2xl bg-slate-50/80 border border-slate-200/70 p-4 sm:p-5 space-y-2.5">
-                        ${pt.bullets.map(b => {
-                            const isWarn = b.toUpperCase().includes('LƯU Ý QUAN TRỌNG');
-                            if (isWarn) {
-                                return `
-                                    <div class="p-3.5 rounded-xl bg-rose-50/90 border border-rose-200/80 text-sm sm:text-[15px] text-rose-900 leading-relaxed flex items-start gap-2.5">
-                                        <i class="fa-solid fa-triangle-exclamation text-rose-500 mt-1 shrink-0"></i>
-                                        <span>${formatCleanDetailLine(b)}</span>
-                                    </div>
-                                `;
+                    <ul class="space-y-2 text-sm sm:text-[15px] text-slate-800 leading-relaxed">
+                        ${formulaParts.map(part => {
+                            let head = '';
+                            let body = part;
+                            if (part.includes('→')) {
+                                const segs = part.split('→');
+                                head = segs[0].trim();
+                                body = segs.slice(1).join('→').trim();
+                            } else if (part.includes(':')) {
+                                const cIdx = part.indexOf(':');
+                                if (cIdx > 0 && cIdx < 55) {
+                                    head = part.slice(0, cIdx).trim();
+                                    body = part.slice(cIdx + 1).trim();
+                                }
+                            } else if (part.includes(' – ')) {
+                                const segs = part.split(' – ');
+                                head = segs[0].trim();
+                                body = segs.slice(1).join(' – ').trim();
                             }
+
                             return `
-                                <div class="flex items-start gap-2.5 text-sm sm:text-[15px] text-slate-700 leading-relaxed">
-                                    <i class="fa-solid fa-check text-brand-500 text-xs mt-1.5 shrink-0"></i>
-                                    <span>${formatCleanDetailLine(b)}</span>
-                                </div>
+                                <li class="flex items-start gap-2.5">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-brand-600 shrink-0 mt-2"></span>
+                                    <span>
+                                        ${head
+                                            ? `<span class="font-bold text-slate-900">${formatCleanDetailLine(head, highlightQuery)}</span> <span class="text-brand-600 font-bold mx-0.5">→</span> <span>${formatCleanDetailLine(body, highlightQuery)}</span>`
+                                            : formatCleanDetailLine(body, highlightQuery)}
+                                    </span>
+                                </li>
                             `;
                         }).join('')}
-                    </div>
-                ` : '';
+                    </ul>
+                </div>
+            `;
+        }
 
-                const rowsHtml = (pt.rows && pt.rows.length) ? `
+        function renderRuleTableHtml(pt, rowsToRender, highlightQuery = '') {
+            if (!rowsToRender || !rowsToRender.length) return '';
+
+            // Bảng chuyên biệt 4 cột cho bài Đại từ (Chủ ngữ | Tân ngữ | Nghĩa | Ví dụ)
+            if (pt.tableType === 'pronoun') {
+                return `
                     <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-                        <table class="w-full min-w-[600px] text-left border-collapse">
+                        <table class="w-full min-w-[640px] text-left border-collapse">
                             <thead>
-                                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-                                    <th class="py-3 px-4 ${(pt.headers && pt.headers.length) ? 'w-[34%]' : 'w-[24%]'} border-r border-slate-200/70">${escapeHtml((pt.headers && pt.headers[0]) || 'Quy tắc')}</th>
-                                    <th class="py-3 px-4 ${(pt.headers && pt.headers.length) ? 'w-[30%]' : 'w-[42%]'} border-r border-slate-200/70">${escapeHtml((pt.headers && pt.headers[1]) || 'Công thức / Dấu hiệu')}</th>
-                                    <th class="py-3 px-4 ${(pt.headers && pt.headers.length) ? 'w-[36%]' : 'w-[34%]'}">${escapeHtml((pt.headers && pt.headers[2]) || 'Ví dụ (Bấm nghe)')}</th>
+                                <tr class="bg-slate-100/80 border-b border-slate-200 text-xs font-extrabold text-slate-700">
+                                    <th class="py-3.5 px-4 w-[19%] border-r border-slate-200/80">
+                                        <div>Đại từ Chủ ngữ (S)</div>
+                                        <div class="text-[11px] font-medium text-brand-600 mt-0.5">Đứng trước động từ</div>
+                                    </th>
+                                    <th class="py-3.5 px-4 w-[19%] border-r border-slate-200/80">
+                                        <div>Đại từ Tân ngữ (O)</div>
+                                        <div class="text-[11px] font-medium text-violet-600 mt-0.5">Đứng sau V / giới từ</div>
+                                    </th>
+                                    <th class="py-3.5 px-4 w-[22%] border-r border-slate-200/80">Nghĩa tiếng Việt</th>
+                                    <th class="py-3.5 px-4 w-[40%]">Ví dụ (Bấm nghe)</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-200/80 text-sm sm:text-[15px]">
-                                ${pt.rows.map((row, rIdx) => {
+                                ${rowsToRender.map((row, rIdx) => {
                                     const exItems = splitExamples(row.example);
-                                    const detailLines = String(row.detail || '')
-                                        .split(/\s*\|\s*|\n/)
-                                        .map(l => l.trim())
-                                        .filter(Boolean);
-                                    const rowBg = rIdx % 2 === 1 ? 'bg-slate-50/40' : 'bg-white';
-
+                                    const rowBg = rIdx % 2 === 1 ? 'bg-slate-50/50' : 'bg-white';
                                     return `
                                         <tr class="${rowBg} hover:bg-brand-50/20 transition-colors">
-                                            <td class="py-3.5 px-4 font-bold text-slate-900 align-top border-r border-slate-200/70">
-                                                ${(row.leftList && row.leftList.length) ? `
-                                                    <div class="space-y-1.5">
-                                                        ${row.leftList.map(g => `
-                                                            <div class="flex flex-wrap items-baseline gap-1.5 leading-snug">
-                                                                <span class="font-extrabold text-slate-900">${escapeHtml(g.word)}</span>
-                                                                ${g.vi ? `<span class="text-xs font-normal text-slate-500">(${escapeHtml(g.vi)})</span>` : ''}
-                                                            </div>
-                                                        `).join('')}
-                                                    </div>
-                                                ` : renderRuleLabelCell(row.rule)}
+                                            <td class="py-3.5 px-4 align-middle border-r border-slate-200/70">
+                                                <span class="inline-flex items-center justify-center min-w-[3.25rem] px-3 py-1 rounded-xl bg-brand-50 border border-brand-200 text-brand-700 font-extrabold text-sm sm:text-base">
+                                                    ${highlightQuery ? highlightTextHtml(row.subject, highlightQuery) : escapeHtml(row.subject)}
+                                                </span>
                                             </td>
-                                            <td class="py-3.5 px-4 text-slate-700 leading-relaxed ${(row.targetBadge) ? 'align-middle' : 'align-top'} border-r border-slate-200/70">
-                                                ${row.targetBadge ? `
-                                                    <div class="space-y-2">
-                                                        <div>
-                                                            <span class="inline-flex items-center px-3.5 py-1.5 rounded-xl bg-brand-50 border border-brand-200 text-brand-700 font-extrabold text-sm">
-                                                                ${escapeHtml(row.targetBadge)}
-                                                            </span>
-                                                        </div>
-                                                        <div class="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                                                            ${detailLines.map(line => `<div>${formatCleanDetailLine(line)}</div>`).join('')}
-                                                        </div>
-                                                    </div>
-                                                ` : `
-                                                    <div class="space-y-1.5">
-                                                        ${detailLines.map(line => `<div>${formatCleanDetailLine(line)}</div>`).join('')}
-                                                    </div>
-                                                `}
+                                            <td class="py-3.5 px-4 align-middle border-r border-slate-200/70">
+                                                <span class="inline-flex items-center justify-center min-w-[3.25rem] px-3 py-1 rounded-xl bg-violet-50 border border-violet-200/80 text-violet-700 font-extrabold text-sm sm:text-base">
+                                                    ${highlightQuery ? highlightTextHtml(row.object, highlightQuery) : escapeHtml(row.object)}
+                                                </span>
                                             </td>
-                                            <td class="py-3.5 px-4 align-top">
+                                            <td class="py-3.5 px-4 align-middle font-semibold text-slate-700 border-r border-slate-200/70">
+                                                ${highlightQuery ? highlightTextHtml(row.meaning, highlightQuery) : escapeHtml(row.meaning)}
+                                            </td>
+                                            <td class="py-3.5 px-4 align-middle">
                                                 <div class="flex flex-wrap gap-1.5">
                                                     ${exItems.map(item => {
                                                         const cleanSpeak = item.replace(/\([^)]*\)/g, '').replace(/.*→\s*/, '').trim();
@@ -7599,7 +7739,7 @@
                                                             <button type="button" onclick="speakText('${escapeJs(cleanSpeak || item)}')" title="Bấm để nghe phát âm"
                                                                 class="group inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-brand-50 hover:bg-brand-600 text-brand-700 hover:text-white text-xs sm:text-[13px] font-semibold transition-colors text-left">
                                                                 <i class="fa-solid fa-volume-high text-[10px] text-brand-500 group-hover:text-white shrink-0"></i>
-                                                                <span>${escapeHtml(item)}</span>
+                                                                <span>${highlightQuery ? highlightTextHtml(item, highlightQuery) : escapeHtml(item)}</span>
                                                             </button>
                                                         `;
                                                     }).join('')}
@@ -7611,7 +7751,112 @@
                             </tbody>
                         </table>
                     </div>
+                `;
+            }
+
+            return `
+                <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+                    <table class="w-full min-w-[600px] text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100/80 border-b border-slate-200 text-xs font-extrabold text-slate-700">
+                                <th class="py-3.5 px-4 ${(pt.headers && pt.headers.length) ? 'w-[34%]' : 'w-[24%]'} border-r border-slate-200/80">${escapeHtml((pt.headers && pt.headers[0]) || 'Quy tắc')}</th>
+                                <th class="py-3.5 px-4 ${(pt.headers && pt.headers.length) ? 'w-[30%]' : 'w-[42%]'} border-r border-slate-200/80">${escapeHtml((pt.headers && pt.headers[1]) || 'Công thức / Dấu hiệu')}</th>
+                                <th class="py-3.5 px-4 ${(pt.headers && pt.headers.length) ? 'w-[36%]' : 'w-[34%]'}">${escapeHtml((pt.headers && pt.headers[2]) || 'Ví dụ (Bấm nghe)')}</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-200/80 text-sm sm:text-[15px]">
+                            ${rowsToRender.map((row, rIdx) => {
+                                const exItems = splitExamples(row.example);
+                                const detailLines = String(row.detail || '')
+                                    .split(/\s*\|\s*|\n/)
+                                    .map(l => l.trim())
+                                    .filter(Boolean);
+                                const rowBg = rIdx % 2 === 1 ? 'bg-slate-50/50' : 'bg-white';
+
+                                return `
+                                    <tr class="${rowBg} hover:bg-brand-50/20 transition-colors">
+                                        <td class="py-4 px-4 font-bold text-slate-900 align-top border-r border-slate-200/70">
+                                            ${(row.leftList && row.leftList.length) ? `
+                                                <div class="space-y-1.5">
+                                                    ${row.leftList.map(g => `
+                                                        <div class="flex flex-wrap items-baseline gap-1.5 leading-snug">
+                                                            <span class="font-extrabold text-slate-900">${highlightQuery ? highlightTextHtml(g.word, highlightQuery) : escapeHtml(g.word)}</span>
+                                                            ${g.vi ? `<span class="text-xs font-normal text-slate-500">(${highlightQuery ? highlightTextHtml(g.vi, highlightQuery) : escapeHtml(g.vi)})</span>` : ''}
+                                                        </div>
+                                                    `).join('')}
+                                                </div>
+                                            ` : renderRuleLabelCell(row.rule, highlightQuery)}
+                                        </td>
+                                        <td class="py-4 px-4 text-slate-700 leading-relaxed ${(row.targetBadge) ? 'align-middle' : 'align-top'} border-r border-slate-200/70">
+                                            ${row.targetBadge ? `
+                                                <div class="space-y-2">
+                                                    <div>
+                                                        <span class="inline-flex items-center px-3.5 py-1.5 rounded-xl bg-brand-50 border border-brand-200 text-brand-700 font-extrabold text-sm">
+                                                            ${highlightQuery ? highlightTextHtml(row.targetBadge, highlightQuery) : escapeHtml(row.targetBadge)}
+                                                        </span>
+                                                    </div>
+                                                    <div class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                                                        ${detailLines.map(line => `<div>${formatCleanDetailLine(line, highlightQuery)}</div>`).join('')}
+                                                    </div>
+                                                </div>
+                                            ` : `
+                                                <div class="space-y-1.5">
+                                                    ${detailLines.map(line => `<div>${formatCleanDetailLine(line, highlightQuery)}</div>`).join('')}
+                                                </div>
+                                            `}
+                                        </td>
+                                        <td class="py-4 px-4 align-top">
+                                            <div class="flex flex-wrap gap-1.5">
+                                                ${exItems.map(item => {
+                                                    const cleanSpeak = item.replace(/\([^)]*\)/g, '').replace(/.*→\s*/, '').trim();
+                                                    return `
+                                                        <button type="button" onclick="speakText('${escapeJs(cleanSpeak || item)}')" title="Bấm để nghe phát âm"
+                                                            class="group inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-brand-50 hover:bg-brand-600 text-brand-700 hover:text-white text-xs sm:text-[13px] font-semibold transition-colors text-left">
+                                                            <i class="fa-solid fa-volume-high text-[10px] text-brand-500 group-hover:text-white shrink-0"></i>
+                                                            <span>${highlightQuery ? highlightTextHtml(item, highlightQuery) : escapeHtml(item)}</span>
+                                                        </button>
+                                                    `;
+                                                }).join('')}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                `;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        function buildRuleTheoryHtml(rule, highlightQuery = '') {
+            // 1. Tóm tắt 3 giây dạng thẻ trực quan
+            const formulaHtml = renderFormulaCardsHtml(rule.formula, highlightQuery);
+
+            // 2. Các phần lý thuyết chính
+            const sectionsHtml = rule.points.map((pt, pIdx) => {
+                const bulletsHtml = (pt.bullets && pt.bullets.length) ? `
+                    <div class="rounded-2xl bg-slate-50/80 border border-slate-200/70 p-4 sm:p-5 space-y-2.5">
+                        ${pt.bullets.map(b => {
+                            const isWarn = b.toUpperCase().includes('LƯU Ý QUAN TRỌNG');
+                            if (isWarn) {
+                                return `
+                                    <div class="p-3.5 rounded-xl bg-rose-50/90 border border-rose-200/80 text-sm sm:text-[15px] text-rose-900 leading-relaxed flex items-start gap-2.5">
+                                        <i class="fa-solid fa-triangle-exclamation text-rose-500 mt-1 shrink-0"></i>
+                                        <span>${formatCleanDetailLine(b, highlightQuery)}</span>
+                                    </div>
+                                `;
+                            }
+                            return `
+                                <div class="flex items-start gap-2.5 text-sm sm:text-[15px] text-slate-700 leading-relaxed">
+                                    <i class="fa-solid fa-check text-brand-500 text-xs mt-1.5 shrink-0"></i>
+                                    <span>${formatCleanDetailLine(b, highlightQuery)}</span>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
                 ` : '';
+
+                const rowsHtml = renderRuleTableHtml(pt, pt.rows, highlightQuery);
 
                 const examplesHtml = (pt.examples && pt.examples.length) ? `
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -7624,9 +7869,9 @@
                                         <i class="fa-solid fa-volume-high text-xs"></i>
                                     </span>
                                     <span class="min-w-0">
-                                        <span class="block font-extrabold text-slate-900 text-sm sm:text-[15px] leading-snug truncate">${escapeHtml(ex.text)}</span>
-                                        ${ex.sub ? `<span class="block font-mono text-xs font-semibold text-brand-600 mt-0.5 truncate">${escapeHtml(ex.sub)}</span>` : ''}
-                                        ${ex.note ? `<span class="block text-xs text-slate-500 mt-0.5 truncate">${escapeHtml(ex.note)}</span>` : ''}
+                                        <span class="block font-extrabold text-slate-900 text-sm sm:text-[15px] leading-snug truncate">${highlightQuery ? highlightTextHtml(ex.text, highlightQuery) : escapeHtml(ex.text)}</span>
+                                        ${ex.sub ? `<span class="block font-mono text-xs font-semibold text-brand-600 mt-0.5 truncate">${highlightQuery ? highlightTextHtml(ex.sub, highlightQuery) : escapeHtml(ex.sub)}</span>` : ''}
+                                        ${ex.note ? `<span class="block text-xs text-slate-500 mt-0.5 truncate">${highlightQuery ? highlightTextHtml(ex.note, highlightQuery) : escapeHtml(ex.note)}</span>` : ''}
                                     </span>
                                 </button>
                             `;
@@ -7638,7 +7883,7 @@
                     <div class="space-y-3">
                         <h4 class="text-base font-extrabold text-slate-900 flex items-center gap-2.5">
                             <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-brand-600 text-white text-xs font-extrabold shrink-0">${pIdx + 1}</span>
-                            <span>${escapeHtml(pt.heading)}</span>
+                            <span>${highlightQuery ? highlightTextHtml(pt.heading, highlightQuery) : escapeHtml(pt.heading)}</span>
                         </h4>
                         ${bulletsHtml}
                         ${rowsHtml}
@@ -7647,15 +7892,120 @@
                 `;
             }).join('');
 
-            // 3. Mẹo nhớ
-            const tipHtml = rule.tip ? `
-                <div class="p-4 sm:p-5 rounded-2xl bg-amber-50/80 border border-amber-200/80 text-slate-800 text-sm sm:text-[15px] leading-relaxed flex items-start gap-3">
-                    <i class="fa-solid fa-lightbulb text-amber-500 text-base mt-0.5 shrink-0"></i>
-                    <div><span class="font-bold text-amber-900">Mẹo nhớ nhanh:</span> ${escapeHtml(rule.tip)}</div>
-                </div>
-            ` : '';
+            return `<div class="space-y-6 animate-fade-in">${formulaHtml}${sectionsHtml}</div>`;
+        }
 
-            return `<div class="space-y-6 animate-fade-in">${formulaHtml}${sectionsHtml}${tipHtml}</div>`;
+        function buildCheatSheetHtml() {
+            const filtered = ENGLISH_RULES_DATA.filter(r => activeRuleGroupFilter === 'all' || r.group === activeRuleGroupFilter);
+            return `
+                <div class="space-y-8 animate-fade-in">
+                    ${RULE_GROUPS.map(grp => {
+                        const items = filtered.filter(r => r.group === grp.id);
+                        if (!items.length) return '';
+                        return `
+                            <div class="space-y-3.5">
+                                <div class="flex items-center gap-2.5">
+                                    <span class="w-2.5 h-2.5 rounded-full ${grp.dot}"></span>
+                                    <h3 class="text-base sm:text-lg font-extrabold text-slate-900">${escapeHtml(grp.title)}</h3>
+                                    <span class="text-xs font-bold text-slate-400">(${items.length} bài)</span>
+                                </div>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    ${items.map(r => {
+                                        const st = getRuleStats(r);
+                                        const parts = splitFormulaParts(r.formula);
+                                        return `
+                                            <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm hover:shadow-md hover:border-brand-300 transition-all p-5 flex flex-col justify-between gap-4">
+                                                <div class="space-y-3">
+                                                    <div class="flex items-start justify-between gap-2">
+                                                        <div>
+                                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold ${grp.pill}">Bài ${escapeHtml(r.num)}</span>
+                                                            <h4 class="text-base sm:text-lg font-extrabold text-slate-900 mt-1.5 leading-snug">${escapeHtml(r.title)}</h4>
+                                                        </div>
+                                                        <button type="button" onclick="openRuleLessonFromSearch('${escapeJs(r.id)}', 'theory')" title="Mở bài chi tiết"
+                                                            class="w-9 h-9 rounded-xl bg-brand-50 hover:bg-brand-600 text-brand-600 hover:text-white flex items-center justify-center shrink-0 transition-colors">
+                                                            <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
+                                                        </button>
+                                                    </div>
+
+                                                    <div class="space-y-1.5">
+                                                        ${parts.map(p => `
+                                                            <div class="text-xs sm:text-sm text-slate-700 bg-slate-50/90 border border-slate-200/70 rounded-xl px-3 py-2 leading-relaxed">
+                                                                ${formatCleanDetailLine(p)}
+                                                            </div>
+                                                        `).join('')}
+                                                    </div>
+
+
+                                                </div>
+
+                                                <div class="flex items-center gap-2 pt-3 border-t border-slate-100">
+                                                    <button type="button" onclick="openRuleLessonFromSearch('${escapeJs(r.id)}', 'theory')"
+                                                        class="flex-1 py-2 px-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5">
+                                                        <i class="fa-solid fa-book-open text-[11px]"></i> Xem chi tiết
+                                                    </button>
+                                                    <button type="button" onclick="openRuleLessonFromSearch('${escapeJs(r.id)}', 'quiz')"
+                                                        class="flex-1 py-2 px-3 rounded-xl bg-slate-100 hover:bg-brand-50 text-slate-700 hover:text-brand-700 text-xs font-bold transition-all flex items-center justify-center gap-1.5">
+                                                        <i class="fa-solid fa-pen-to-square text-[11px]"></i> Bài tập (${st.answered > 0 ? `${st.correct}/${st.total}` : st.total})
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        `;
+                                    }).join('')}
+                                </div>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            `;
+        }
+
+        function buildInstantSearchResultsHtml(matchedRules, query) {
+            return `
+                <div class="space-y-5 animate-fade-in">
+                    <div class="px-4 py-3 rounded-2xl bg-brand-50/90 border border-brand-200/80 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-semibold text-brand-900">
+                        <div class="flex items-center gap-2">
+                            <i class="fa-solid fa-magnifying-glass text-brand-600"></i>
+                            <span>Tìm thấy <b>${matchedRules.length}</b> quy tắc khớp với "<span class="font-extrabold">${escapeHtml(query)}</span>" — hiển thị đầy đủ nội dung ngay bên dưới:</span>
+                        </div>
+                        <button type="button" onclick="clearRulesSearch()" class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-brand-200 text-brand-700 text-xs font-bold transition-all">
+                            <i class="fa-solid fa-xmark mr-1"></i> Xóa tìm kiếm
+                        </button>
+                    </div>
+
+                    ${matchedRules.map(rule => {
+                        const grpMeta = getGroupMeta(rule.group);
+                        const stats = getRuleStats(rule);
+                        return `
+                            <article class="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden">
+                                <div class="px-5 sm:px-7 py-4 sm:py-5 border-b border-slate-100 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <div class="flex flex-wrap items-center gap-2 mb-1">
+                                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg border text-[11px] font-bold uppercase tracking-wider ${grpMeta.pill}">
+                                                Bài ${escapeHtml(rule.num)} · ${escapeHtml(grpMeta.short)}
+                                            </span>
+                                        </div>
+                                        <h3 class="text-lg sm:text-xl font-extrabold text-slate-900 leading-snug">${highlightTextHtml(rule.title, query)}</h3>
+                                        <p class="text-xs sm:text-sm text-slate-500 mt-1">${highlightTextHtml(rule.summary, query)}</p>
+                                    </div>
+                                    <div class="flex items-center gap-2 shrink-0">
+                                        <button type="button" onclick="openRuleLessonFromSearch('${escapeJs(rule.id)}', 'theory')"
+                                            class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center gap-1.5">
+                                            <i class="fa-solid fa-expand text-[11px]"></i> Mở riêng bài này
+                                        </button>
+                                        <button type="button" onclick="openRuleLessonFromSearch('${escapeJs(rule.id)}', 'quiz')"
+                                            class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-xs transition-all flex items-center gap-1.5">
+                                            <i class="fa-solid fa-pen-to-square text-[11px]"></i> Làm ${stats.total} câu
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="p-5 sm:p-7">
+                                    ${buildRuleTheoryHtml(rule, query)}
+                                </div>
+                            </article>
+                        `;
+                    }).join('')}
+                </div>
+            `;
         }
 
         function renderSingleQuizCardHtml(rule, item, qIdx, state, showInlineNext = false) {
@@ -7827,13 +8177,16 @@
             `;
         }
 
-        function getFilteredRules() {
-            const kw = rulesSearchQuery.trim().toLowerCase();
+        function getFilteredRules(ignoreGroupWhenSearching = false) {
+            const rawKw = rulesSearchQuery.trim();
             return ENGLISH_RULES_DATA.filter(rule => {
-                if (activeRuleGroupFilter !== 'all' && rule.group !== activeRuleGroupFilter) return false;
-                if (!kw) return true;
+                if (!(ignoreGroupWhenSearching && rawKw) && activeRuleGroupFilter !== 'all' && rule.group !== activeRuleGroupFilter) {
+                    return false;
+                }
+                if (!rawKw) return true;
                 const haystack = [
                     rule.num,
+                    `bai ${rule.num}`,
                     rule.title,
                     rule.category,
                     rule.group,
@@ -7844,20 +8197,45 @@
                     ...rule.points.flatMap(p => [
                         p.heading,
                         ...(p.bullets || []),
-                        ...(p.rows || []).map(r => `${r.rule} ${r.detail} ${r.example}`),
-                        ...(p.examples || []).map(ex => `${ex.text} ${ex.note || ''}`)
+                        ...(p.rows || []).map(r => `${r.rule || ''} ${r.subject || ''} ${r.object || ''} ${r.meaning || ''} ${r.targetBadge || ''} ${(r.leftList || []).map(x => `${x.word} ${x.vi}`).join(' ')} ${r.detail || ''} ${r.example || ''}`),
+                        ...(p.examples || []).map(ex => `${ex.text || ''} ${ex.sub || ''} ${ex.note || ''}`)
                     ])
-                ].join(' ').toLowerCase();
-                return haystack.includes(kw);
+                ].join(' ');
+                return textMatchesSearch(haystack, rawKw);
             });
         }
 
         window.openRuleLesson = function(ruleId) {
             if (!ruleId) return;
             activeRuleId = ruleId;
+            rulesDisplayMode = 'lesson';
             activeRuleDetailTab = 'theory';
             renderEnglishRules();
             window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        window.openRuleLessonFromSearch = function(ruleId, tabName = 'theory') {
+            if (!ruleId) return;
+            rulesSearchQuery = '';
+            activeRuleGroupFilter = 'all';
+            activeRuleId = ruleId;
+            rulesDisplayMode = 'lesson';
+            activeRuleDetailTab = tabName;
+            renderEnglishRules();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        window.setRulesDisplayMode = function(mode) {
+            rulesDisplayMode = mode === 'cheatsheet' ? 'cheatsheet' : 'lesson';
+            rulesSearchQuery = '';
+            renderEnglishRules();
+        };
+
+        window.quickSearchRule = function(kw) {
+            rulesSearchQuery = kw || '';
+            renderEnglishRules();
+            const inp = document.getElementById('rules-search');
+            if (inp) inp.focus();
         };
 
         window.setRuleGroupFilter = function(grp) {
@@ -7927,7 +8305,8 @@
             const root = document.getElementById('rules-root');
             if (!root) return;
 
-            const matchedRules = getFilteredRules();
+            const isSearching = rulesSearchQuery.trim().length > 0;
+            const matchedRules = getFilteredRules(true);
             const totalAllQuiz = ENGLISH_RULES_DATA.reduce((sum, r) => sum + (r.quiz || []).length, 0);
 
             if (matchedRules.length > 0 && !matchedRules.some(r => r.id === activeRuleId)) {
@@ -7942,31 +8321,112 @@
                 }))
             ];
 
-            // Thanh tiêu đề + tìm kiếm + lọc nhóm
+            const viewSwitchBtn = (mode, icon, label) => {
+                const isAct = !isSearching && rulesDisplayMode === mode;
+                return `
+                    <button type="button" onclick="setRulesDisplayMode('${mode}')"
+                        class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 whitespace-nowrap ${isAct ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 hover:bg-white hover:text-slate-900'}">
+                        <i class="fa-solid ${icon} text-xs"></i>
+                        <span>${label}</span>
+                    </button>
+                `;
+            };
+
+            // Thanh tiêu đề + Chuyển chế độ xem + Ô tra cứu lớn + Từ khóa gợi ý 1 chạm
             const headerHtml = `
-                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
-                    <div>
-                        <h2 class="text-2xl font-extrabold text-slate-900 flex items-center gap-2.5">
-                            <i class="fa-solid fa-book-bookmark text-brand-600"></i>
-                            <span>Quy tắc Tiếng Anh</span>
-                        </h2>
-                        <p class="text-sm text-slate-500 mt-0.5">${ENGLISH_RULES_DATA.length} bài trọng tâm · ${totalAllQuiz} câu trắc nghiệm — chọn bài ở danh sách bên trái để xem ngay.</p>
+                <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-5 sm:p-6 mb-5 space-y-4">
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                        <div>
+                            <h2 class="text-2xl font-extrabold text-slate-900 flex items-center gap-2.5">
+                                <i class="fa-solid fa-book-bookmark text-brand-600"></i>
+                                <span>Quy tắc Tiếng Anh</span>
+                            </h2>
+                            <p class="text-sm text-slate-500 mt-0.5">${ENGLISH_RULES_DATA.length} quy tắc trọng tâm · ${totalAllQuiz} câu trắc nghiệm — gõ không dấu vẫn tìm ra ngay đầy đủ nội dung.</p>
+                        </div>
+                        <div class="inline-flex p-1 rounded-2xl bg-slate-100 self-start lg:self-auto">
+                            ${viewSwitchBtn('lesson', 'fa-book-open', 'Học từng bài')}
+                            ${viewSwitchBtn('cheatsheet', 'fa-table-cells-large', 'Tra nhanh 11 bài')}
+                        </div>
                     </div>
-                    <div class="relative w-full md:w-80">
-                        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+
+                    <div class="relative">
+                        <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-brand-500 text-sm"></i>
                         <input id="rules-search" type="text" value="${escapeHtml(rulesSearchQuery)}" oninput="onRulesSearchInput(this.value)"
-                            placeholder="Tìm nhanh (VD: đuôi ed, to be, nối âm...)"
-                            class="w-full pl-10 pr-9 py-2.5 bg-white rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-sm shadow-2xs">
-                        ${rulesSearchQuery ? `
-                            <button type="button" onclick="clearRulesSearch()" class="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center text-xs">
+                            placeholder="Tìm nhanh bất kỳ quy tắc nào (VD: duoi ed, them ing, hien tai don, have has, to be, noi am, trong am...)"
+                            class="w-full pl-11 pr-10 py-3 bg-slate-50/70 focus:bg-white rounded-2xl border-2 border-slate-200 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 outline-none text-sm font-medium transition-all">
+                        ${isSearching ? `
+                            <button type="button" onclick="clearRulesSearch()" title="Xóa từ khóa"
+                                class="absolute right-3 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-slate-200/80 hover:bg-rose-100 text-slate-600 hover:text-rose-600 flex items-center justify-center text-xs transition-colors">
                                 <i class="fa-solid fa-xmark"></i>
                             </button>
                         ` : ''}
                     </div>
+
+                    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 shrink-0 mr-1">Tìm nhanh:</span>
+                        ${RULE_QUICK_CHIPS.map(chip => {
+                            const isSelected = normalizeViSearch(rulesSearchQuery) === normalizeViSearch(chip.query);
+                            return `
+                                <button type="button" onclick="quickSearchRule('${escapeJs(chip.query)}')"
+                                    class="px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap border transition-all ${isSelected ? 'bg-brand-600 text-white border-brand-600 shadow-2xs' : 'bg-slate-50 hover:bg-brand-50 text-slate-600 hover:text-brand-700 border-slate-200/80 hover:border-brand-200'}">
+                                    ${escapeHtml(chip.label)}
+                                </button>
+                            `;
+                        }).join('')}
+                    </div>
                 </div>
             `;
 
-            // Bộ lọc nhóm + thanh chọn bài trượt ngang cho điện thoại (< lg)
+            // Nếu đang tìm kiếm: hiển thị ngay kết quả đầy đủ có tô sáng vàng!
+            if (isSearching) {
+                if (matchedRules.length === 0) {
+                    root.innerHTML = `
+                        ${headerHtml}
+                        <div class="bg-white rounded-3xl p-12 border border-slate-200/80 text-center shadow-sm">
+                            <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center text-xl mx-auto mb-3">
+                                <i class="fa-solid fa-magnifying-glass"></i>
+                            </div>
+                            <p class="text-sm font-semibold text-slate-700">Không tìm thấy quy tắc phù hợp với "${escapeHtml(rulesSearchQuery)}".</p>
+                            <p class="text-xs text-slate-400 mt-1">Thử gõ ngắn gọn hơn như: ed, ing, to be, have, nối âm, trọng âm...</p>
+                            <button type="button" onclick="clearRulesSearch()" class="mt-4 px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold transition-colors">
+                                Xem lại tất cả ${ENGLISH_RULES_DATA.length} quy tắc
+                            </button>
+                        </div>
+                    `;
+                    return;
+                }
+
+                root.innerHTML = `
+                    ${headerHtml}
+                    ${buildInstantSearchResultsHtml(matchedRules, rulesSearchQuery.trim())}
+                `;
+                return;
+            }
+
+            // Nếu đang ở chế độ Bảng Tra Nhanh 11 bài (Cheat Sheet)
+            if (rulesDisplayMode === 'cheatsheet') {
+                const groupBarHtml = `
+                    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar mb-5">
+                        ${filterChips.map(c => {
+                            const isAct = activeRuleGroupFilter === c.id;
+                            return `
+                                <button type="button" onclick="setRuleGroupFilter('${c.id}')"
+                                    class="px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all border ${isAct ? 'bg-slate-900 text-white border-slate-900 shadow-2xs' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">
+                                    ${escapeHtml(c.label)}
+                                </button>
+                            `;
+                        }).join('')}
+                    </div>
+                `;
+                root.innerHTML = `
+                    ${headerHtml}
+                    ${groupBarHtml}
+                    ${buildCheatSheetHtml()}
+                `;
+                return;
+            }
+
+            // Chế độ Học chi tiết từng bài (Desktop Sidebar + Mobile Pills)
             const mobileNavHtml = `
                 <div class="lg:hidden space-y-2.5 mb-5">
                     <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
@@ -7997,24 +8457,6 @@
                 </div>
             `;
 
-            if (matchedRules.length === 0) {
-                root.innerHTML = `
-                    ${headerHtml}
-                    ${mobileNavHtml}
-                    <div class="bg-white rounded-3xl p-12 border border-slate-200/80 text-center shadow-sm">
-                        <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center text-xl mx-auto mb-3">
-                            <i class="fa-solid fa-magnifying-glass"></i>
-                        </div>
-                        <p class="text-sm font-semibold text-slate-700">Không tìm thấy quy tắc phù hợp với "${escapeHtml(rulesSearchQuery)}".</p>
-                        <button type="button" onclick="clearRulesSearch()" class="mt-4 px-4 py-2 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 text-sm font-bold transition-colors">
-                            Xem lại tất cả ${ENGLISH_RULES_DATA.length} quy tắc
-                        </button>
-                    </div>
-                `;
-                return;
-            }
-
-            // Sidebar trái cố định (Desktop): luôn hiển thị đủ 10 bài chia 3 phần rõ ràng, bấm 1 chạm là đổi bài ngay
             const sidebarHtml = `
                 <aside class="hidden lg:block lg:col-span-4 xl:col-span-3 lg:sticky lg:top-20 bg-white rounded-3xl border border-slate-200/80 shadow-sm p-3.5 space-y-4">
                     <div class="flex flex-wrap gap-1 p-1 bg-slate-100/80 rounded-xl">
@@ -8067,7 +8509,6 @@
                 </aside>
             `;
 
-            // Khung đọc bên phải
             const ruleIdx = matchedRules.findIndex(r => r.id === activeRuleId);
             const rule = matchedRules[ruleIdx];
             const prevRule = ruleIdx > 0 ? matchedRules[ruleIdx - 1] : null;
@@ -8079,20 +8520,12 @@
                 ? 'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-sm font-bold bg-brand-600 text-white shadow-xs transition-all flex items-center justify-center gap-2'
                 : 'flex-1 sm:flex-initial px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-white transition-all flex items-center justify-center gap-2';
 
-            const searchNoticeHtml = rulesSearchQuery.trim() ? `
-                <div class="mb-4 px-4 py-2.5 rounded-2xl bg-brand-50/80 border border-brand-100 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-brand-800">
-                    <span>Tìm thấy <b>${matchedRules.length}</b> bài phù hợp với "${escapeHtml(rulesSearchQuery.trim())}"</span>
-                    <button type="button" onclick="clearRulesSearch()" class="text-brand-600 hover:underline">Xóa lọc</button>
-                </div>
-            ` : '';
-
             const bodyHtml = activeRuleDetailTab === 'quiz'
                 ? buildRuleQuizTabHtml(rule)
                 : buildRuleTheoryHtml(rule);
 
             const mainPaneHtml = `
                 <div class="lg:col-span-8 xl:col-span-9 min-w-0">
-                    ${searchNoticeHtml}
                     <article class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
                         <div class="px-6 sm:px-8 pt-6 sm:pt-7 pb-5 border-b border-slate-100">
                             <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
@@ -8160,7 +8593,6 @@
                 </div>
             `;
         };
-
         // ============================================================
         // 10. ADMIN DASHBOARD
         // ============================================================
