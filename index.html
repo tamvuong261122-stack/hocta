@@ -72,7 +72,7 @@
                     <i class="fa-solid fa-graduation-cap text-2xl"></i>
                 </div>
                 <h1 class="text-2xl font-extrabold tracking-tight">VocaFlow</h1>
-                <p class="text-blue-100 text-sm mt-1">Học tiếng Anh thông minh với Flashcard & Luyện gõ</p>
+                <p class="text-blue-100 text-sm mt-1">Học tiếng Anh thông minh với Flashcard, Ôn tập & Điền từ</p>
             </div>
 
             <!-- Tabs -->
@@ -268,17 +268,22 @@
                         <h2 class="text-2xl font-extrabold text-slate-900">Thư viện Cộng đồng</h2>
                         <p class="text-sm text-slate-500 mt-0.5">Khám phá các bộ từ vựng được chia sẻ công khai hoặc mở bằng mã chia sẻ.</p>
                     </div>
-                    <!-- Share Code Lookup -->
-                    <form onsubmit="handleOpenByShareCode(event)" class="flex items-center gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm w-full lg:w-auto">
+                    <div class="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
+                        <button type="button" onclick="openLeaderboardModal('global')" class="px-4 py-2.5 rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/90 text-xs sm:text-sm font-bold shadow-xs transition-all flex items-center gap-2 whitespace-nowrap">
+                            <i class="fa-solid fa-ranking-star text-amber-500"></i> Bảng xếp hạng
+                        </button>
+                        <!-- Share Code Lookup -->
+                        <form onsubmit="handleOpenByShareCode(event)" class="flex items-center gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm flex-1 lg:flex-initial">
                         <div class="relative flex-1 lg:w-52">
                             <i class="fa-solid fa-key absolute left-3 top-1/2 -translate-y-1/2 text-brand-500 text-xs"></i>
                             <input id="share-code-input" type="text" placeholder="Nhập mã chia sẻ (VD: VOC-101)"
                                 class="w-full pl-8 pr-3 py-2 text-sm rounded-xl outline-none bg-transparent uppercase font-mono">
                         </div>
-                        <button type="submit" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold rounded-xl transition-all whitespace-nowrap">
-                            Mở mã
-                        </button>
-                    </form>
+                            <button type="submit" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold rounded-xl transition-all whitespace-nowrap">
+                                Mở mã
+                            </button>
+                        </form>
+                    </div>
                 </div>
 
                 <!-- Community Search -->
@@ -323,8 +328,8 @@
                             <button onclick="startFillWordMode(currentTopicId)" class="px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-all flex items-center gap-2">
                                 <i class="fa-solid fa-pen-to-square"></i> Điền từ
                             </button>
-                            <button onclick="startTyping(currentTopicId)" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-all flex items-center gap-2">
-                                <i class="fa-solid fa-keyboard"></i> Luyện gõ
+                            <button type="button" onclick="openLeaderboardModal('topic', currentTopicId)" class="px-3.5 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/80 text-sm font-bold rounded-xl transition-all flex items-center gap-1.5">
+                                <i class="fa-solid fa-ranking-star text-amber-500"></i> Bảng xếp hạng
                             </button>
                             <button id="detail-share-btn" onclick="openShareModal(currentTopicId)" class="px-3.5 py-2.5 bg-brand-50 hover:bg-brand-100 text-brand-700 text-sm font-semibold rounded-xl transition-all flex items-center gap-1.5">
                                 <i class="fa-solid fa-share-nodes"></i> Chia sẻ
@@ -545,112 +550,6 @@
                 </div>
             </section>
 
-            <!-- ========== VIEW 5: TYPING PRACTICE MODE ========== -->
-            <section id="view-typing" class="app-view hidden animate-fade-in max-w-2xl mx-auto">
-                <div class="flex items-center justify-between mb-5">
-                    <button onclick="openTopicDetail(currentTopicId)" class="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-brand-600 transition-colors">
-                        <i class="fa-solid fa-arrow-left"></i> Thoát luyện gõ
-                    </button>
-                    <div class="text-sm font-bold text-slate-800 truncate max-w-xs" id="tp-topic-title">Chủ đề</div>
-                </div>
-
-                <!-- Mode Selector -->
-                <div class="bg-white p-1.5 rounded-2xl border border-slate-200/80 shadow-sm flex gap-1.5 mb-6">
-                    <button id="tp-mode-vi-en" onclick="setTypingMode('vi-to-en')" class="flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all">
-                        <i class="fa-solid fa-language mr-1.5"></i>Biết nghĩa → Nhập Tiếng Anh
-                    </button>
-                    <button id="tp-mode-en-vi" onclick="setTypingMode('en-to-vi')" class="flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all">
-                        <i class="fa-solid fa-book mr-1.5"></i>Biết Tiếng Anh → Nhập Nghĩa
-                    </button>
-                </div>
-
-                <!-- Active Quiz Card -->
-                <div id="tp-quiz-container" class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-lg shadow-blue-900/5">
-                    <!-- Progress Header -->
-                    <div class="flex items-center justify-between text-xs font-semibold text-slate-500 mb-2">
-                        <span>Câu <span id="tp-current-num" class="text-brand-600 font-bold">1</span> / <span id="tp-total-num">0</span></span>
-                        <span class="text-emerald-600">Đúng: <span id="tp-score-num">0</span></span>
-                    </div>
-                    <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden mb-7">
-                        <div id="tp-progress-bar" class="h-full bg-brand-600 transition-all duration-300" style="width: 0%"></div>
-                    </div>
-
-                    <!-- Prompt Area -->
-                    <div class="text-center mb-7">
-                        <span id="tp-prompt-label" class="inline-block px-3 py-1 rounded-full bg-brand-50 text-brand-700 text-xs font-bold uppercase tracking-wider mb-3">Nghĩa tiếng Việt</span>
-                        <div class="flex items-center justify-center gap-3">
-                            <h3 id="tp-prompt-word" class="text-2xl sm:text-4xl font-extrabold text-slate-900">Câu hỏi</h3>
-                            <button id="tp-speak-btn" onclick="speakTypingPrompt()" class="hidden w-10 h-10 rounded-full bg-brand-50 hover:bg-brand-100 text-brand-600 flex items-center justify-center transition-all">
-                                <i class="fa-solid fa-volume-high"></i>
-                            </button>
-                        </div>
-                        <div id="tp-prompt-phonetic" class="text-sm text-slate-400 font-mono mt-1.5"></div>
-                        <div id="tp-prompt-pos" class="hidden mt-2 inline-block px-2.5 py-0.5 rounded-lg bg-violet-50 border border-violet-200/80 text-violet-700 text-xs font-bold"></div>
-                        <div id="tp-hint-box" class="hidden mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-50 text-amber-700 text-xs font-mono font-semibold border border-amber-200"></div>
-                    </div>
-
-                    <!-- Input Form -->
-                    <form id="tp-answer-form" onsubmit="handleTypingSubmit(event)" class="space-y-4">
-                        <input id="tp-answer-input" type="text" autocomplete="off" placeholder="Gõ câu trả lời của bạn..."
-                            class="w-full px-4 py-3.5 rounded-2xl border-2 border-slate-200 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 outline-none text-base font-medium text-center transition-all">
-
-                        <!-- Feedback Banner -->
-                        <div id="tp-feedback" class="hidden p-4 rounded-2xl text-sm font-medium"></div>
-
-                        <div class="flex items-center gap-3 pt-1">
-                            <button id="tp-hint-btn" type="button" onclick="showTypingHint()" class="px-4 py-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 font-semibold text-sm transition-all flex items-center gap-1.5">
-                                <i class="fa-regular fa-lightbulb"></i> Gợi ý
-                            </button>
-                            <button id="tp-submit-btn" type="submit" class="flex-1 py-3 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl shadow-md shadow-brand-600/20 transition-all">
-                                Kiểm tra đáp án
-                            </button>
-                            <button id="tp-next-btn" type="button" onclick="nextTypingQuestion()" class="hidden flex-1 py-3 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl shadow-md transition-all">
-                                Câu tiếp theo <i class="fa-solid fa-arrow-right ml-1.5"></i>
-                            </button>
-                        </div>
-                    </form>
-                </div>
-
-                <!-- Summary Screen -->
-                <div id="tp-summary-container" class="hidden bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-lg text-center animate-fade-in">
-                    <div class="w-16 h-16 rounded-2xl bg-brand-100 text-brand-600 flex items-center justify-center text-3xl mx-auto mb-4">
-                        <i class="fa-solid fa-trophy"></i>
-                    </div>
-                    <h3 class="text-2xl font-extrabold text-slate-900">Hoàn thành bài luyện tập!</h3>
-                    <p id="tp-summary-msg" class="text-sm text-slate-500 mt-1">Bạn đã làm rất tốt!</p>
-
-                    <div class="grid grid-cols-3 gap-3 my-6">
-                        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-100">
-                            <div class="text-xs text-slate-500 font-semibold">Tổng số câu</div>
-                            <div id="tp-sum-total" class="text-2xl font-extrabold text-slate-800 mt-1">0</div>
-                        </div>
-                        <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-100">
-                            <div class="text-xs text-emerald-600 font-semibold">Trả lời đúng</div>
-                            <div id="tp-sum-correct" class="text-2xl font-extrabold text-emerald-700 mt-1">0</div>
-                        </div>
-                        <div class="p-4 rounded-2xl bg-brand-50 border border-brand-100">
-                            <div class="text-xs text-brand-600 font-semibold">Độ chính xác</div>
-                            <div id="tp-sum-acc" class="text-2xl font-extrabold text-brand-700 mt-1">0%</div>
-                        </div>
-                    </div>
-
-                    <!-- Wrong Words List -->
-                    <div id="tp-wrong-section" class="hidden text-left mb-6">
-                        <h4 class="text-xs font-bold uppercase tracking-wider text-rose-600 mb-2.5">Danh sách từ cần ôn lại:</h4>
-                        <div id="tp-wrong-list" class="space-y-2 max-h-52 overflow-y-auto pr-1"></div>
-                    </div>
-
-                    <div class="flex flex-wrap items-center justify-center gap-3">
-                        <button id="tp-retry-wrong-btn" onclick="retryWrongTyping()" class="hidden px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold rounded-xl shadow-sm transition-all">
-                            <i class="fa-solid fa-rotate-right mr-1.5"></i> Ôn lại các từ sai
-                        </button>
-                        <button onclick="startTyping(currentTopicId)" class="px-5 py-2.5 bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-all">
-                            <i class="fa-solid fa-play mr-1.5"></i> Luyện lại toàn bộ
-                        </button>
-                    </div>
-                </div>
-            </section>
-
             <!-- ========== VIEW 6: MATCHING / SELECT MEANING REVIEW MODE ========== -->
             <section id="view-matching" class="app-view hidden animate-fade-in max-w-4xl mx-auto">
                 <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
@@ -658,16 +557,27 @@
                         <i class="fa-solid fa-arrow-left"></i> Thoát ôn tập
                     </button>
                     <div class="text-sm font-bold text-slate-800 truncate max-w-xs sm:max-w-md" id="mt-topic-title">Chủ đề</div>
-                    <button id="mt-start-btn" onclick="beginMatchingSession()" class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all flex items-center gap-1.5">
-                        <i class="fa-solid fa-play"></i> <span id="mt-start-label">Bắt đầu</span>
-                    </button>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="toggleSfxEnabled()" class="sfx-toggle-btn px-2.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-violet-400 text-xs font-semibold text-slate-600 transition-all shadow-2xs flex items-center gap-1.5" title="Bật / Tắt âm thanh hiệu ứng">
+                            <i class="sfx-toggle-icon fa-solid fa-volume-high text-violet-600"></i>
+                        </button>
+                        <button type="button" onclick="openLeaderboardModal('topic', currentTopicId, 'matching')" class="px-2.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/80 text-xs font-bold transition-all flex items-center gap-1" title="Xem bảng xếp hạng">
+                            <i class="fa-solid fa-ranking-star text-amber-500"></i> <span class="hidden sm:inline">BXH</span>
+                        </button>
+                        <button id="mt-start-btn" onclick="beginMatchingSession()" class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all flex items-center gap-1.5">
+                            <i class="fa-solid fa-rotate-right"></i> <span id="mt-start-label">Làm lại</span>
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Score & Progress -->
                 <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm mb-6">
                     <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold mb-2">
                         <span class="text-slate-600">Tiến độ: <span id="mt-progress-text" class="text-violet-600 font-bold">Chưa bắt đầu</span></span>
-                        <span class="text-emerald-600">Đúng: <span id="mt-score-num">0</span> / <span id="mt-total-num">0</span></span>
+                        <div class="flex items-center gap-3">
+                            <span class="font-mono text-slate-600 bg-slate-100 px-2 py-0.5 rounded-lg"><i class="fa-regular fa-clock text-violet-500 mr-1"></i><span id="mt-timer">00:00</span></span>
+                            <span class="text-emerald-600">Đúng: <span id="mt-score-num">0</span> / <span id="mt-total-num">0</span></span>
+                        </div>
                     </div>
                     <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
                         <div id="mt-progress-bar" class="h-full bg-gradient-to-r from-violet-500 to-brand-500 transition-all duration-300" style="width: 0%"></div>
@@ -697,9 +607,26 @@
                 </div>
 
                 <!-- Summary Card -->
-                <div id="mt-summary-box" class="hidden bg-white rounded-3xl p-6 border border-slate-200/80 shadow-lg text-center animate-fade-in">
+                <div id="mt-summary-box" class="hidden bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/80 shadow-lg text-center animate-fade-in">
+                    <div class="w-14 h-14 rounded-2xl bg-violet-100 text-violet-600 flex items-center justify-center text-2xl mx-auto mb-3">
+                        <i class="fa-solid fa-trophy"></i>
+                    </div>
                     <h3 class="text-xl font-extrabold text-slate-900">Hoàn thành phần ôn tập chọn nghĩa!</h3>
                     <p id="mt-summary-detail" class="text-sm text-slate-500 mt-1 mb-4"></p>
+                    <div class="grid grid-cols-3 gap-3 max-w-md mx-auto mb-5">
+                        <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-100">
+                            <div class="text-[11px] font-bold text-emerald-600 uppercase">Chính xác</div>
+                            <div id="mt-sum-acc" class="text-lg font-extrabold text-emerald-700 mt-0.5">0%</div>
+                        </div>
+                        <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/80">
+                            <div class="text-[11px] font-bold text-slate-500 uppercase">Thời gian</div>
+                            <div id="mt-sum-time" class="text-lg font-extrabold font-mono text-slate-800 mt-0.5">0.0s</div>
+                        </div>
+                        <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200/80">
+                            <div class="text-[11px] font-bold text-amber-700 uppercase">Điểm XH</div>
+                            <div id="mt-sum-points" class="text-lg font-extrabold text-amber-600 mt-0.5">0 đ</div>
+                        </div>
+                    </div>
                     <div id="mt-wrong-section" class="hidden text-left mb-5 max-w-xl mx-auto">
                         <h4 class="text-xs font-bold uppercase tracking-wider text-rose-600 mb-2">Các từ làm sai:</h4>
                         <div id="mt-wrong-list" class="space-y-2 max-h-48 overflow-y-auto pr-1"></div>
@@ -712,26 +639,95 @@
                             <i class="fa-solid fa-play mr-1.5"></i> Ôn tập lại toàn bộ
                         </button>
                     </div>
+                    <div id="mt-leaderboard-box" class="mt-6 pt-6 border-t border-slate-100 text-left"></div>
                 </div>
             </section>
 
-            <!-- ========== VIEW 7: FILL IN THE WORD MODE ========== -->
+            <!-- ========== VIEW 7: FILL IN THE WORD / MEANING MODE ========== -->
             <section id="view-fill" class="app-view hidden animate-fade-in max-w-2xl mx-auto">
-                <div class="flex items-center justify-between mb-5">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
                     <button onclick="openTopicDetail(currentTopicId)" class="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-brand-600 transition-colors">
                         <i class="fa-solid fa-arrow-left"></i> Thoát điền từ
                     </button>
                     <div class="text-sm font-bold text-slate-800 truncate max-w-xs" id="fw-topic-title">Chủ đề</div>
-                    <button id="fw-start-btn" onclick="beginFillWordSession()" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all flex items-center gap-1.5">
-                        <i class="fa-solid fa-play"></i> <span id="fw-start-label">Bắt đầu</span>
-                    </button>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="toggleSfxEnabled()" class="sfx-toggle-btn px-2.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-amber-400 text-xs font-semibold text-slate-600 transition-all shadow-2xs flex items-center gap-1.5" title="Bật / Tắt âm thanh hiệu ứng">
+                            <i class="sfx-toggle-icon fa-solid fa-volume-high text-amber-600"></i>
+                        </button>
+                        <button type="button" onclick="openFillLeaderboard()" class="px-2.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/80 text-xs font-bold transition-all flex items-center gap-1" title="Xem bảng xếp hạng">
+                            <i class="fa-solid fa-ranking-star text-amber-500"></i> <span class="hidden sm:inline">BXH</span>
+                        </button>
+                        <button id="fw-switch-mode-btn" type="button" onclick="showFillModePicker()" class="hidden px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-all flex items-center gap-1.5" title="Chọn lại Điền từ hoặc Điền nghĩa">
+                            <i class="fa-solid fa-sliders"></i> <span class="hidden sm:inline">Đổi chế độ</span>
+                        </button>
+                        <button id="fw-start-btn" onclick="beginFillWordSession()" class="hidden px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all flex items-center gap-1.5">
+                            <i class="fa-solid fa-rotate-right"></i> <span id="fw-start-label">Làm lại</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 2-Option Mode Picker (Điền từ / Điền nghĩa) -->
+                <div id="fw-mode-picker" class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-lg shadow-amber-900/5 animate-fade-in">
+                    <div class="text-center mb-6">
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200/80 text-amber-700 text-xs font-bold uppercase tracking-wider mb-2.5">
+                            <i class="fa-solid fa-pen-to-square"></i> <span id="fw-picker-word-count">0 từ vựng</span>
+                        </span>
+                        <h3 class="text-xl sm:text-2xl font-extrabold text-slate-900">Chọn chế độ luyện điền</h3>
+                        <p class="text-sm text-slate-500 mt-1">Chọn 1 trong 2 hình thức bên dưới để vào đếm ngược <b>5 → 1</b> và bắt đầu ngay!</p>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <!-- Option 1: Điền từ (Việt -> Anh) -->
+                        <button type="button" onclick="selectFillModeAndStart('vi-to-en')"
+                            class="group p-6 rounded-3xl border-2 border-amber-200/80 hover:border-amber-500 bg-gradient-to-br from-amber-50/70 via-white to-orange-50/40 hover:shadow-lg hover:shadow-amber-500/15 transition-all text-left flex flex-col justify-between gap-4 active:scale-[0.98]">
+                            <div>
+                                <div class="w-12 h-12 rounded-2xl bg-amber-500 text-white flex items-center justify-center text-xl shadow-md shadow-amber-500/25 mb-4 group-hover:scale-105 transition-transform">
+                                    <i class="fa-solid fa-spell-check"></i>
+                                </div>
+                                <div class="flex items-center justify-between gap-2">
+                                    <h4 class="text-lg font-extrabold text-slate-900">Điền từ</h4>
+                                    <span class="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 text-[11px] font-bold">Việt → Anh</span>
+                                </div>
+                                <p class="text-xs sm:text-sm text-slate-500 mt-1.5 leading-relaxed">Hiển thị nghĩa tiếng Việt và khung chữ cái, bạn điền từ tiếng Anh chuẩn.</p>
+                            </div>
+                            <div class="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-700 group-hover:translate-x-1 transition-transform">
+                                <span>Bắt đầu ngay</span>
+                                <i class="fa-solid fa-arrow-right"></i>
+                            </div>
+                        </button>
+
+                        <!-- Option 2: Điền nghĩa (Anh -> Việt) -->
+                        <button type="button" onclick="selectFillModeAndStart('en-to-vi')"
+                            class="group p-6 rounded-3xl border-2 border-brand-200/80 hover:border-brand-500 bg-gradient-to-br from-brand-50/70 via-white to-indigo-50/40 hover:shadow-lg hover:shadow-brand-500/15 transition-all text-left flex flex-col justify-between gap-4 active:scale-[0.98]">
+                            <div>
+                                <div class="w-12 h-12 rounded-2xl bg-brand-600 text-white flex items-center justify-center text-xl shadow-md shadow-brand-600/25 mb-4 group-hover:scale-105 transition-transform">
+                                    <i class="fa-solid fa-language"></i>
+                                </div>
+                                <div class="flex items-center justify-between gap-2">
+                                    <h4 class="text-lg font-extrabold text-slate-900">Điền nghĩa</h4>
+                                    <span class="px-2 py-0.5 rounded-lg bg-brand-100 text-brand-800 text-[11px] font-bold">Anh → Việt</span>
+                                </div>
+                                <p class="text-xs sm:text-sm text-slate-500 mt-1.5 leading-relaxed">Hiển thị từ tiếng Anh, phiên âm & loa phát âm, bạn điền nghĩa tiếng Việt.</p>
+                            </div>
+                            <div class="inline-flex items-center gap-1.5 text-xs font-extrabold text-brand-700 group-hover:translate-x-1 transition-transform">
+                                <span>Bắt đầu ngay</span>
+                                <i class="fa-solid fa-arrow-right"></i>
+                            </div>
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Progress -->
-                <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm mb-6">
+                <div id="fw-progress-card" class="hidden bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm mb-6">
                     <div class="flex items-center justify-between text-xs font-semibold text-slate-500 mb-2">
-                        <span>Câu <span id="fw-current-num" class="text-amber-600 font-bold">0</span> / <span id="fw-total-num">0</span></span>
-                        <span class="text-emerald-600">Đúng: <span id="fw-score-num">0</span></span>
+                        <div class="flex items-center gap-2">
+                            <span id="fw-active-mode-pill" class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[11px] font-bold">Điền từ</span>
+                            <span>Câu <span id="fw-current-num" class="text-amber-600 font-bold">0</span> / <span id="fw-total-num">0</span></span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="font-mono text-slate-600 bg-slate-100 px-2 py-0.5 rounded-lg"><i class="fa-regular fa-clock text-amber-500 mr-1"></i><span id="fw-timer">00:00</span></span>
+                            <span class="text-emerald-600">Đúng: <span id="fw-score-num">0</span></span>
+                        </div>
                     </div>
                     <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
                         <div id="fw-progress-bar" class="h-full bg-amber-500 transition-all duration-300" style="width: 0%"></div>
@@ -739,16 +735,22 @@
                 </div>
 
                 <!-- Fill Card -->
-                <div id="fw-card-container" class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-lg shadow-amber-900/5">
+                <div id="fw-card-container" class="hidden bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-lg shadow-amber-900/5">
                     <div class="text-center mb-7">
-                        <span class="inline-block px-3 py-1 rounded-full bg-amber-50 text-amber-700 text-xs font-bold uppercase tracking-wider mb-3">Nghĩa tiếng Việt</span>
-                        <h3 id="fw-meaning-display" class="text-2xl sm:text-4xl font-extrabold text-slate-900">Bấm "Bắt đầu" để hiện nghĩa</h3>
+                        <span id="fw-prompt-badge" class="inline-block px-3 py-1 rounded-full bg-amber-50 text-amber-700 text-xs font-bold uppercase tracking-wider mb-3">Nghĩa tiếng Việt</span>
+                        <div class="flex items-center justify-center gap-3">
+                            <h3 id="fw-meaning-display" class="text-2xl sm:text-4xl font-extrabold text-slate-900">Đang chuẩn bị...</h3>
+                            <button id="fw-speak-btn" type="button" onclick="speakFillPrompt()" class="hidden w-10 h-10 rounded-full bg-brand-50 hover:bg-brand-100 text-brand-600 flex items-center justify-center transition-all shrink-0" title="Nghe phát âm">
+                                <i class="fa-solid fa-volume-high"></i>
+                            </button>
+                        </div>
+                        <div id="fw-phonetic-display" class="hidden text-sm text-slate-400 font-mono mt-1.5"></div>
                         <div id="fw-pos-badge" class="hidden mt-2 inline-block px-2.5 py-0.5 rounded-lg bg-violet-50 border border-violet-200/80 text-violet-700 text-xs font-bold"></div>
                         <div id="fw-pattern-hint" class="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs font-mono font-semibold"></div>
                     </div>
 
                     <form onsubmit="handleFillWordSubmit(event)" class="space-y-4">
-                        <input id="fw-word-input" type="text" autocomplete="off" disabled placeholder="Bấm Bắt đầu để điền từ tiếng Anh..."
+                        <input id="fw-word-input" type="text" autocomplete="off" disabled placeholder="Điền đáp án của bạn..."
                             class="w-full px-4 py-3.5 rounded-2xl border-2 border-slate-200 focus:border-amber-500 focus:ring-4 focus:ring-amber-500/15 outline-none text-base font-medium text-center transition-all">
 
                         <div id="fw-feedback" class="hidden p-4 rounded-2xl text-sm font-medium"></div>
@@ -758,10 +760,11 @@
                                 <i class="fa-regular fa-lightbulb"></i> Gợi ý chữ
                             </button>
                             <button id="fw-submit-btn" type="submit" disabled class="flex-1 py-3 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-semibold rounded-xl shadow-md shadow-amber-600/20 transition-all">
-                                Kiểm tra từ
+                                Kiểm tra đáp án
                             </button>
-                            <button id="fw-next-btn" type="button" onclick="nextFillWordQuestion()" class="hidden flex-1 py-3 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl shadow-md transition-all">
-                                Câu tiếp theo <i class="fa-solid fa-arrow-right ml-1.5"></i>
+                            <button id="fw-next-btn" type="button" onclick="nextFillWordQuestion()" class="hidden relative overflow-hidden flex-1 py-3 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl shadow-md transition-all">
+                                <span id="fw-auto-bar" class="absolute left-0 top-0 bottom-0 bg-white/15 pointer-events-none" style="width: 0%"></span>
+                                <span id="fw-next-btn-label" class="relative z-10">Câu tiếp theo <i class="fa-solid fa-arrow-right ml-1.5"></i></span>
                             </button>
                         </div>
                     </form>
@@ -772,8 +775,22 @@
                     <div class="w-16 h-16 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center text-3xl mx-auto mb-4">
                         <i class="fa-solid fa-award"></i>
                     </div>
-                    <h3 class="text-2xl font-extrabold text-slate-900">Hoàn thành phần điền từ!</h3>
-                    <p id="fw-summary-msg" class="text-sm text-slate-500 mt-1 mb-5"></p>
+                    <h3 id="fw-summary-title" class="text-2xl font-extrabold text-slate-900">Hoàn thành phần điền từ!</h3>
+                    <p id="fw-summary-msg" class="text-sm text-slate-500 mt-1 mb-4"></p>
+                    <div class="grid grid-cols-3 gap-3 max-w-md mx-auto mb-5">
+                        <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-100">
+                            <div class="text-[11px] font-bold text-emerald-600 uppercase">Chính xác</div>
+                            <div id="fw-sum-acc" class="text-lg font-extrabold text-emerald-700 mt-0.5">0%</div>
+                        </div>
+                        <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/80">
+                            <div class="text-[11px] font-bold text-slate-500 uppercase">Thời gian</div>
+                            <div id="fw-sum-time" class="text-lg font-extrabold font-mono text-slate-800 mt-0.5">0.0s</div>
+                        </div>
+                        <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200/80">
+                            <div class="text-[11px] font-bold text-amber-700 uppercase">Điểm XH</div>
+                            <div id="fw-sum-points" class="text-lg font-extrabold text-amber-600 mt-0.5">0 đ</div>
+                        </div>
+                    </div>
                     <div id="fw-wrong-section" class="hidden text-left mb-6">
                         <h4 class="text-xs font-bold uppercase tracking-wider text-rose-600 mb-2.5">Danh sách từ cần ôn lại:</h4>
                         <div id="fw-wrong-list" class="space-y-2 max-h-52 overflow-y-auto pr-1"></div>
@@ -785,7 +802,11 @@
                         <button onclick="beginFillWordSession()" class="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-all">
                             <i class="fa-solid fa-play mr-1.5"></i> Làm lại toàn bộ
                         </button>
+                        <button onclick="showFillModePicker()" class="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition-all">
+                            <i class="fa-solid fa-sliders mr-1.5"></i> Đổi Điền từ / Điền nghĩa
+                        </button>
                     </div>
+                    <div id="fw-leaderboard-box" class="mt-6 pt-6 border-t border-slate-100 text-left"></div>
                 </div>
             </section>
 
@@ -832,95 +853,379 @@
                         </div>
                     </div>
 
-                    <!-- Thanh công cụ chỉnh sửa cố định trên cùng, chạy theo khi cuộn chuột -->
-                    <div id="re-sticky-toolbar" class="flex flex-wrap items-center gap-1 pt-2.5 border-t border-slate-100">
-                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('undo')" class="editor-tool-btn" title="Hoàn tác (Ctrl+Z)"><i class="fa-solid fa-rotate-left"></i></button>
-                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('redo')" class="editor-tool-btn" title="Làm lại (Ctrl+Y)"><i class="fa-solid fa-rotate-right"></i></button>
+                    <!-- Thanh công cụ kiểu Word (Ribbon Tabs: Home / Insert / Bảng) -->
+                    <div id="re-sticky-toolbar" class="pt-2 border-t border-slate-100">
+                        <!-- Ribbon Tab Strip -->
+                        <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80">
+                            <div class="flex items-center gap-1 flex-wrap">
+                                <!-- Quick Access: Undo / Redo luôn sẵn -->
+                                <button type="button" onmousedown="event.preventDefault(); execRuleCmd('undo')" class="editor-tool-btn" title="Hoàn tác (Ctrl+Z)"><i class="fa-solid fa-rotate-left"></i></button>
+                                <button type="button" onmousedown="event.preventDefault(); execRuleCmd('redo')" class="editor-tool-btn" title="Làm lại (Ctrl+Y)"><i class="fa-solid fa-rotate-right"></i></button>
 
-                        <span class="w-px h-5 bg-slate-300 mx-0.5"></span>
+                                <span class="w-px h-4 bg-slate-300 mx-1"></span>
 
-                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('bold')" class="editor-tool-btn" title="In đậm (Ctrl+B)"><i class="fa-solid fa-bold"></i></button>
-                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('italic')" class="editor-tool-btn" title="In nghiêng (Ctrl+I)"><i class="fa-solid fa-italic"></i></button>
-                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('underline')" class="editor-tool-btn" title="Gạch chân (Ctrl+U)"><i class="fa-solid fa-underline"></i></button>
-                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('strikeThrough')" class="editor-tool-btn" title="Gạch ngang"><i class="fa-solid fa-strikethrough"></i></button>
+                                <!-- Tab Home -->
+                                <button type="button" id="re-rtab-home" onclick="switchRuleRibbonTab('home')" class="re-ribbon-tab is-active">
+                                    <i class="fa-solid fa-font text-[11px]"></i>
+                                    <span>Home</span>
+                                </button>
 
-                        <span class="w-px h-5 bg-slate-300 mx-0.5"></span>
+                                <!-- Tab Insert -->
+                                <button type="button" id="re-rtab-insert" onclick="switchRuleRibbonTab('insert')" class="re-ribbon-tab">
+                                    <i class="fa-solid fa-square-plus text-[11px]"></i>
+                                    <span>Insert</span>
+                                </button>
 
-                        <select onchange="execRuleCmd('formatBlock', this.value); this.selectedIndex=0;" class="px-2 py-1 rounded-lg border border-slate-200 text-xs font-semibold bg-white">
-                            <option value="">Kiểu chữ</option>
-                            <option value="H3">Tiêu đề mục (H3)</option>
-                            <option value="P">Đoạn văn thường</option>
-                        </select>
+                                <!-- Contextual Tab Bảng (Sáng xanh khi chuột đang trong bảng) -->
+                                <button type="button" id="re-rtab-table" onclick="switchRuleRibbonTab('table')" class="re-ribbon-tab">
+                                    <i class="fa-solid fa-table-cells text-[11px]"></i>
+                                    <span>Bảng</span>
+                                    <span id="re-rtab-table-dot" class="hidden w-1.5 h-1.5 rounded-full bg-brand-600 animate-pulse"></span>
+                                </button>
+                            </div>
 
-                        <select onchange="execRuleCmd('fontSize', this.value); this.selectedIndex=0;" class="px-2 py-1 rounded-lg border border-slate-200 text-xs font-semibold bg-white">
-                            <option value="">Cỡ chữ</option>
-                            <option value="2">Nhỏ</option>
-                            <option value="3">Bình thường</option>
-                            <option value="4">Hơi lớn</option>
-                            <option value="5">Lớn</option>
-                            <option value="6">Rất lớn</option>
-                        </select>
-
-                        <span class="w-px h-5 bg-slate-300 mx-0.5"></span>
-
-                        <!-- Màu chữ nhanh + Color Picker -->
-                        <div class="inline-flex items-center gap-1 px-1">
-                            <button type="button" onmousedown="event.preventDefault(); execRuleCmd('foreColor', '#dc2626')" class="w-4 h-4 rounded-full bg-red-600 border border-white shadow-xs" title="Chữ đỏ"></button>
-                            <button type="button" onmousedown="event.preventDefault(); execRuleCmd('foreColor', '#2563eb')" class="w-4 h-4 rounded-full bg-blue-600 border border-white shadow-xs" title="Chữ xanh dương"></button>
-                            <button type="button" onmousedown="event.preventDefault(); execRuleCmd('foreColor', '#059669')" class="w-4 h-4 rounded-full bg-emerald-600 border border-white shadow-xs" title="Chữ xanh lá"></button>
-                            <button type="button" onmousedown="event.preventDefault(); execRuleCmd('foreColor', '#d97706')" class="w-4 h-4 rounded-full bg-amber-600 border border-white shadow-xs" title="Chữ cam"></button>
-                            <button type="button" onmousedown="event.preventDefault(); execRuleCmd('foreColor', '#7c3aed')" class="w-4 h-4 rounded-full bg-violet-600 border border-white shadow-xs" title="Chữ tím"></button>
-                            <label class="editor-tool-btn cursor-pointer inline-flex items-center gap-1 ml-0.5" title="Chọn màu chữ tùy ý">
-                                <i class="fa-solid fa-font text-rose-600"></i>
-                                <input type="color" value="#dc2626" onchange="execRuleCmd('foreColor', this.value)" class="w-4 h-4 border-0 p-0 bg-transparent cursor-pointer">
-                            </label>
-                            <label class="editor-tool-btn cursor-pointer inline-flex items-center gap-1" title="Tô màu nền chữ (Highlight)">
-                                <i class="fa-solid fa-highlighter text-amber-500"></i>
-                                <input type="color" value="#fef08a" onchange="execRuleCmd('hiliteColor', this.value)" class="w-4 h-4 border-0 p-0 bg-transparent cursor-pointer">
-                            </label>
+                            <div class="flex items-center gap-2">
+                                <span id="re-table-active-hint" class="hidden text-[11px] font-semibold text-brand-700 bg-brand-50 border border-brand-200/80 px-2.5 py-0.5 rounded-full cursor-pointer hover:bg-brand-100 transition-colors" onclick="switchRuleRibbonTab('table')" title="Nhấn để mở tab công cụ Bảng">
+                                    <i class="fa-solid fa-table-cells mr-1"></i>Đang chọn bảng · Mở chỉnh bảng
+                                </span>
+                                <button type="button" id="re-ribbon-collapse-btn" onclick="toggleRuleRibbonCollapse()" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-colors flex items-center gap-1" title="Thu gọn / Mở rộng thanh công cụ">
+                                    <i class="fa-solid fa-chevron-up text-[10px]"></i>
+                                    <span class="hidden sm:inline">Thu gọn</span>
+                                </button>
+                            </div>
                         </div>
 
-                        <span class="w-px h-5 bg-slate-300 mx-0.5"></span>
+                        <!-- Ribbon Panels Body -->
+                        <div id="re-ribbon-body" class="pt-2">
+                            <!-- ===== PANEL 1: HOME (Phông chữ · Màu sắc · Đoạn văn) ===== -->
+                            <div id="re-rpanel-home" class="re-ribbon-panel flex flex-wrap items-stretch gap-y-2">
+                                <!-- Nhóm 1: Phông chữ & Cỡ chữ -->
+                                <div class="re-ribbon-group">
+                                    <div class="re-ribbon-controls">
+                                        <select onchange="execRuleCmd('formatBlock', this.value); this.selectedIndex=0;" class="px-2 py-1 rounded-lg border border-slate-200 text-xs font-semibold bg-white" title="Kiểu đoạn văn">
+                                            <option value="">Kiểu chữ</option>
+                                            <option value="H3">Tiêu đề mục (H3)</option>
+                                            <option value="H4">Tiêu đề phụ (H4)</option>
+                                            <option value="P">Đoạn văn thường</option>
+                                            <option value="BLOCKQUOTE">Trích dẫn</option>
+                                        </select>
 
-                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('insertUnorderedList')" class="editor-tool-btn" title="Danh sách chấm"><i class="fa-solid fa-list-ul"></i></button>
-                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('insertOrderedList')" class="editor-tool-btn" title="Danh sách số"><i class="fa-solid fa-list-ol"></i></button>
-                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('justifyLeft')" class="editor-tool-btn" title="Căn trái"><i class="fa-solid fa-align-left"></i></button>
-                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('justifyCenter')" class="editor-tool-btn" title="Căn giữa"><i class="fa-solid fa-align-center"></i></button>
-                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('justifyRight')" class="editor-tool-btn" title="Căn phải"><i class="fa-solid fa-align-right"></i></button>
+                                        <select onchange="applyRuleFontFamily(this.value); this.selectedIndex=0;" class="px-2 py-1 rounded-lg border border-slate-200 text-xs font-semibold bg-white" title="Phông chữ">
+                                            <option value="">Phông chữ</option>
+                                            <option value="'Inter', sans-serif">Inter (Mặc định)</option>
+                                            <option value="ui-monospace, SFMono-Regular, Menlo, monospace">Mono (IPA / Công thức)</option>
+                                            <option value="Georgia, 'Times New Roman', serif">Serif (Cổ điển)</option>
+                                        </select>
 
-                        <span class="w-px h-5 bg-slate-300 mx-0.5"></span>
+                                        <select onchange="applyRuleFontSizePx(this.value); this.selectedIndex=0;" class="px-2 py-1 rounded-lg border border-slate-200 text-xs font-semibold bg-white" title="Cỡ chữ (px)">
+                                            <option value="">Cỡ chữ</option>
+                                            <option value="12px">12px</option>
+                                            <option value="13px">13px</option>
+                                            <option value="14px">14px</option>
+                                            <option value="15px">15px (Chuẩn)</option>
+                                            <option value="16px">16px</option>
+                                            <option value="18px">18px</option>
+                                            <option value="20px">20px</option>
+                                            <option value="24px">24px</option>
+                                            <option value="28px">28px</option>
+                                        </select>
 
-                        <!-- Công cụ Gắn phát âm (Bật/Tắt) -->
-                        <button type="button" onmousedown="event.preventDefault(); wrapSelectionWithSpeakChip()" class="editor-tool-btn bg-emerald-50 text-emerald-700 border border-emerald-200/90" title="Tô đen từ rồi bấm 1 lần để gắn phát âm; tô lại rồi bấm lần nữa để tắt">
-                            <i class="fa-solid fa-volume-high mr-1"></i>Gắn phát âm
-                        </button>
+                                        <span class="w-px h-4 bg-slate-200 mx-0.5"></span>
 
-                        <!-- Công cụ Tạo / Gộp 2-3 dòng thành Thẻ nghe (có nút X để xóa từng thẻ) -->
-                        <button type="button" onmousedown="event.preventDefault(); openOrConvertSpeakCard()" class="editor-tool-btn bg-indigo-50 text-indigo-700 border border-indigo-200/90" title="Bôi đen 2-3 dòng rồi bấm để gộp thành 1 thẻ nghe (chỉ đọc dòng 1), hoặc bấm khi không bôi đen để nhập nhanh">
-                            <i class="fa-solid fa-id-card mr-1"></i>Thẻ nghe 3 dòng
-                        </button>
+                                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('bold')" class="editor-tool-btn" title="In đậm (Ctrl+B)"><i class="fa-solid fa-bold"></i></button>
+                                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('italic')" class="editor-tool-btn" title="In nghiêng (Ctrl+I)"><i class="fa-solid fa-italic"></i></button>
+                                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('underline')" class="editor-tool-btn" title="Gạch chân (Ctrl+U)"><i class="fa-solid fa-underline"></i></button>
+                                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('strikeThrough')" class="editor-tool-btn" title="Gạch ngang"><i class="fa-solid fa-strikethrough"></i></button>
+                                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('subscript')" class="editor-tool-btn" title="Chỉ số dưới (VD: V₂)"><i class="fa-solid fa-subscript"></i></button>
+                                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('superscript')" class="editor-tool-btn" title="Chỉ số trên (VD: x²)"><i class="fa-solid fa-superscript"></i></button>
+                                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('removeFormat')" class="editor-tool-btn text-slate-500" title="Xóa định dạng chữ đang chọn"><i class="fa-solid fa-eraser"></i></button>
+                                    </div>
+                                    <div class="re-ribbon-label">Phông chữ</div>
+                                </div>
 
-                        <!-- Khung mờ (nền xám nhạt bo tròn + dấu tích xanh) -->
-                        <button type="button" onmousedown="event.preventDefault(); toggleRuleSoftBox()" class="editor-tool-btn bg-slate-100 text-slate-700 border border-slate-300/80" title="Tạo khung mờ bo tròn như mẫu (bôi đen chữ rồi bấm để bọc khung; bấm lại khi chuột trong khung để bỏ khung)">
-                            <i class="fa-regular fa-square mr-1"></i>Khung mờ
-                        </button>
+                                <!-- Nhóm 2: Màu sắc -->
+                                <div class="re-ribbon-group">
+                                    <div class="re-ribbon-controls">
+                                        <!-- Bảng 24 Màu chữ -->
+                                        <div class="relative re-pop-wrap">
+                                            <button type="button" onmousedown="event.preventDefault(); toggleEditorPopover('re-pop-forecolor')" class="editor-tool-btn inline-flex items-center gap-1.5 border border-slate-200 bg-white" title="Bảng 24 màu chữ + màu tự chọn">
+                                                <i class="fa-solid fa-font text-rose-600"></i>
+                                                <span id="re-forecolor-indicator" class="w-3.5 h-2 rounded-sm bg-red-600 inline-block border border-slate-300"></span>
+                                                <i class="fa-solid fa-caret-down text-[10px] opacity-60"></i>
+                                            </button>
+                                            <div id="re-pop-forecolor" class="re-popover hidden absolute left-0 top-full mt-1.5 z-40 w-64 p-3 rounded-2xl bg-white border border-slate-200 shadow-xl space-y-2.5">
+                                                <div class="flex items-center justify-between text-[11px] font-bold text-slate-600">
+                                                    <span>Màu chữ</span>
+                                                    <button type="button" onmousedown="event.preventDefault(); applyRuleTextColor('#0f172a')" class="text-brand-600 hover:underline">Mặc định</button>
+                                                </div>
+                                                <div class="grid grid-cols-8 gap-1.5" id="re-forecolor-grid"></div>
+                                                <label class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                                                    <span>Màu tự chọn:</span>
+                                                    <input type="color" value="#dc2626" onchange="applyRuleTextColor(this.value)" class="w-7 h-6 border border-slate-200 rounded cursor-pointer bg-transparent">
+                                                </label>
+                                            </div>
+                                        </div>
 
-                        <!-- Khung chú ý -->
-                        <button type="button" onmousedown="event.preventDefault(); insertRuleCalloutBox()" class="editor-tool-btn bg-sky-50 text-sky-700 border border-sky-200/80" title="Chèn khung ghi chú nổi bật">
-                            <i class="fa-solid fa-note-sticky mr-1"></i>Khung chú ý
-                        </button>
+                                        <!-- Bảng 16 Màu tô nền chữ (Highlight) -->
+                                        <div class="relative re-pop-wrap">
+                                            <button type="button" onmousedown="event.preventDefault(); toggleEditorPopover('re-pop-hilite')" class="editor-tool-btn inline-flex items-center gap-1.5 border border-slate-200 bg-white" title="Tô màu nền chữ (Highlight)">
+                                                <i class="fa-solid fa-highlighter text-amber-500"></i>
+                                                <span id="re-hilite-indicator" class="w-3.5 h-2 rounded-sm bg-yellow-300 inline-block border border-slate-300"></span>
+                                                <i class="fa-solid fa-caret-down text-[10px] opacity-60"></i>
+                                            </button>
+                                            <div id="re-pop-hilite" class="re-popover hidden absolute left-0 top-full mt-1.5 z-40 w-64 p-3 rounded-2xl bg-white border border-slate-200 shadow-xl space-y-2.5">
+                                                <div class="flex items-center justify-between text-[11px] font-bold text-slate-600">
+                                                    <span>Tô sáng nền chữ</span>
+                                                    <button type="button" onmousedown="event.preventDefault(); applyRuleHighlightColor('transparent')" class="text-rose-600 hover:underline">Bỏ tô nền</button>
+                                                </div>
+                                                <div class="grid grid-cols-8 gap-1.5" id="re-hilite-grid"></div>
+                                                <label class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                                                    <span>Màu tự chọn:</span>
+                                                    <input type="color" value="#fef08a" onchange="applyRuleHighlightColor(this.value)" class="w-7 h-6 border border-slate-200 rounded cursor-pointer bg-transparent">
+                                                </label>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="re-ribbon-label">Màu sắc</div>
+                                </div>
 
-                        <!-- Tạo & Chỉnh sửa Bảng -->
-                        <button type="button" onclick="promptInsertRuleTable()" class="editor-tool-btn bg-brand-50 text-brand-700 border border-brand-200/80" title="Tạo bảng mới">
-                            <i class="fa-solid fa-table mr-1"></i>Tạo bảng
-                        </button>
-                        <button type="button" onmousedown="event.preventDefault(); modifyRuleTable('addRow')" class="editor-tool-btn" title="Thêm dòng vào bảng đang chọn">+Dòng</button>
-                        <button type="button" onmousedown="event.preventDefault(); modifyRuleTable('addCol')" class="editor-tool-btn" title="Thêm cột vào bảng đang chọn">+Cột</button>
-                        <button type="button" onmousedown="event.preventDefault(); modifyRuleTable('delRow')" class="editor-tool-btn text-rose-600" title="Xóa dòng đang chọn">-Dòng</button>
-                        <button type="button" onmousedown="event.preventDefault(); modifyRuleTable('delCol')" class="editor-tool-btn text-rose-600" title="Xóa cột đang chọn">-Cột</button>
+                                <!-- Nhóm 3: Đoạn văn -->
+                                <div class="re-ribbon-group border-r-0 pr-0">
+                                    <div class="re-ribbon-controls">
+                                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('insertUnorderedList')" class="editor-tool-btn" title="Danh sách chấm"><i class="fa-solid fa-list-ul"></i></button>
+                                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('insertOrderedList')" class="editor-tool-btn" title="Danh sách số"><i class="fa-solid fa-list-ol"></i></button>
+                                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('outdent')" class="editor-tool-btn" title="Giảm thụt lề"><i class="fa-solid fa-outdent"></i></button>
+                                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('indent')" class="editor-tool-btn" title="Tăng thụt lề"><i class="fa-solid fa-indent"></i></button>
 
-                        <span class="w-px h-5 bg-slate-300 mx-0.5"></span>
-                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('removeFormat')" class="editor-tool-btn" title="Xóa định dạng chữ"><i class="fa-solid fa-eraser"></i></button>
+                                        <span class="w-px h-4 bg-slate-200 mx-0.5"></span>
+
+                                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('justifyLeft')" class="editor-tool-btn" title="Căn trái"><i class="fa-solid fa-align-left"></i></button>
+                                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('justifyCenter')" class="editor-tool-btn" title="Căn giữa"><i class="fa-solid fa-align-center"></i></button>
+                                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('justifyRight')" class="editor-tool-btn" title="Căn phải"><i class="fa-solid fa-align-right"></i></button>
+                                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('justifyFull')" class="editor-tool-btn" title="Căn đều 2 bên"><i class="fa-solid fa-align-justify"></i></button>
+
+                                        <select onchange="applyRuleLineHeight(this.value); this.selectedIndex=0;" class="px-2 py-1 rounded-lg border border-slate-200 text-xs font-semibold bg-white ml-0.5" title="Giãn dòng">
+                                            <option value="">Giãn dòng</option>
+                                            <option value="1.35">1.35 (Khít)</option>
+                                            <option value="1.6">1.6 (Vừa)</option>
+                                            <option value="1.85">1.85 (Thoáng)</option>
+                                            <option value="2.1">2.1 (Rộng)</option>
+                                        </select>
+                                    </div>
+                                    <div class="re-ribbon-label">Đoạn văn</div>
+                                </div>
+                            </div>
+
+                            <!-- ===== PANEL 2: INSERT (Học tiếng Anh · Khung & Nhãn · Bảng · Chèn khác) ===== -->
+                            <div id="re-rpanel-insert" class="re-ribbon-panel hidden flex-wrap items-stretch gap-y-2">
+                                <!-- Nhóm 1: Học tiếng Anh -->
+                                <div class="re-ribbon-group">
+                                    <div class="re-ribbon-controls">
+                                        <button type="button" onmousedown="event.preventDefault(); wrapSelectionWithSpeakChip()" class="editor-tool-btn bg-emerald-50 text-emerald-700 border border-emerald-200/90" title="Tô đen từ rồi bấm 1 lần để gắn phát âm; tô lại rồi bấm lần nữa để tắt">
+                                            <i class="fa-solid fa-volume-high mr-1"></i>Gắn phát âm
+                                        </button>
+                                        <button type="button" onmousedown="event.preventDefault(); openOrConvertSpeakCard()" class="editor-tool-btn bg-indigo-50 text-indigo-700 border border-indigo-200/90" title="Bôi đen 2-3 dòng rồi bấm để gộp thành 1 thẻ nghe (chỉ đọc dòng 1), hoặc bấm để nhập nhanh">
+                                            <i class="fa-solid fa-id-card mr-1"></i>Thẻ nghe 3 dòng
+                                        </button>
+                                    </div>
+                                    <div class="re-ribbon-label">Phát âm</div>
+                                </div>
+
+                                <!-- Nhóm 2: Khung & Nhãn -->
+                                <div class="re-ribbon-group">
+                                    <div class="re-ribbon-controls">
+                                        <button type="button" onmousedown="event.preventDefault(); toggleRuleSoftBox()" class="editor-tool-btn bg-slate-100 text-slate-700 border border-slate-300/80" title="Bọc khung mờ bo tròn + dấu tích xanh (bấm lại trong khung để bỏ khung)">
+                                            <i class="fa-regular fa-square mr-1"></i>Khung mờ
+                                        </button>
+
+                                        <button type="button" onmousedown="event.preventDefault(); toggleRuleWarnBox()" class="editor-tool-btn bg-rose-50 text-rose-700 border border-rose-200/90" title="Chèn khung cảnh báo đỏ có icon tam giác (bôi đen chữ để bọc; bấm lại trong khung để gỡ)">
+                                            <i class="fa-solid fa-triangle-exclamation text-rose-500 mr-1"></i>Khung cảnh báo
+                                        </button>
+
+                                        <div class="relative re-pop-wrap">
+                                            <button type="button" onmousedown="event.preventDefault(); toggleEditorPopover('re-pop-callout')" class="editor-tool-btn bg-sky-50 text-sky-700 border border-sky-200/80" title="Chèn khung ghi chú nổi bật (4 màu)">
+                                                <i class="fa-solid fa-note-sticky mr-1"></i>Khung chú ý <i class="fa-solid fa-caret-down text-[10px] ml-0.5"></i>
+                                            </button>
+                                            <div id="re-pop-callout" class="re-popover hidden absolute left-0 top-full mt-1.5 z-40 w-52 p-2 rounded-2xl bg-white border border-slate-200 shadow-xl space-y-1">
+                                                <button type="button" onmousedown="event.preventDefault(); insertRuleCalloutBox('info')" class="w-full text-left px-2.5 py-2 rounded-xl hover:bg-sky-50 text-xs font-bold text-sky-700 flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-blue-600"></span>Ghi chú (Xanh dương)</button>
+                                                <button type="button" onmousedown="event.preventDefault(); insertRuleCalloutBox('tip')" class="w-full text-left px-2.5 py-2 rounded-xl hover:bg-amber-50 text-xs font-bold text-amber-700 flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-amber-500"></span>Mẹo nhớ (Vàng cam)</button>
+                                                <button type="button" onmousedown="event.preventDefault(); insertRuleCalloutBox('warn')" class="w-full text-left px-2.5 py-2 rounded-xl hover:bg-rose-50 text-xs font-bold text-rose-700 flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-rose-500"></span>Cảnh báo bẫy (Đỏ)</button>
+                                                <button type="button" onmousedown="event.preventDefault(); insertRuleCalloutBox('success')" class="w-full text-left px-2.5 py-2 rounded-xl hover:bg-emerald-50 text-xs font-bold text-emerald-700 flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-emerald-500"></span>Ví dụ chuẩn (Xanh lá)</button>
+                                            </div>
+                                        </div>
+
+                                        <div class="relative re-pop-wrap">
+                                            <button type="button" onmousedown="event.preventDefault(); toggleEditorPopover('re-pop-badge')" class="editor-tool-btn bg-violet-50 text-violet-700 border border-violet-200/80" title="Tô chữ rồi bấm để đóng khung nhãn màu nổi bật">
+                                                <i class="fa-solid fa-tag mr-1"></i>Nhãn màu <i class="fa-solid fa-caret-down text-[10px] ml-0.5"></i>
+                                            </button>
+                                            <div id="re-pop-badge" class="re-popover hidden absolute left-0 top-full mt-1.5 z-40 w-52 p-2.5 rounded-2xl bg-white border border-slate-200 shadow-xl space-y-1.5">
+                                                <div class="text-[11px] font-bold text-slate-500 px-1">Đóng khung từ đang chọn:</div>
+                                                <div class="flex flex-wrap gap-1.5">
+                                                    <button type="button" onmousedown="event.preventDefault(); insertRuleBadge('blue')" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-xs font-bold">Xanh dương</button>
+                                                    <button type="button" onmousedown="event.preventDefault(); insertRuleBadge('emerald')" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">Xanh lá</button>
+                                                    <button type="button" onmousedown="event.preventDefault(); insertRuleBadge('rose')" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">Đỏ nhấn</button>
+                                                    <button type="button" onmousedown="event.preventDefault(); insertRuleBadge('amber')" class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold">Vàng cam</button>
+                                                    <button type="button" onmousedown="event.preventDefault(); insertRuleBadge('violet')" class="px-2.5 py-1 rounded-lg bg-violet-50 text-violet-700 border border-violet-200 text-xs font-bold">Tím</button>
+                                                    <button type="button" onmousedown="event.preventDefault(); insertRuleBadge('slate')" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold">Xám</button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="re-ribbon-label">Khung & Nhãn</div>
+                                </div>
+
+                                <!-- Nhóm 3: Bảng (Chọn lưới trực quan giống Word) -->
+                                <div class="re-ribbon-group">
+                                    <div class="re-ribbon-controls">
+                                        <div class="relative re-pop-wrap">
+                                            <button type="button" onmousedown="event.preventDefault(); toggleEditorPopover('re-pop-tablepicker')" class="editor-tool-btn bg-brand-50 text-brand-700 border border-brand-200/80" title="Chọn số dòng × cột trực quan giống Word">
+                                                <i class="fa-solid fa-table mr-1"></i>Tạo bảng <i class="fa-solid fa-caret-down text-[10px] ml-0.5"></i>
+                                            </button>
+                                            <div id="re-pop-tablepicker" class="re-popover hidden absolute left-0 top-full mt-1.5 z-40 w-56 p-3 rounded-2xl bg-white border border-slate-200 shadow-xl space-y-2">
+                                                <div class="flex items-center justify-between text-[11px] font-bold text-slate-700">
+                                                    <span>Chèn bảng</span>
+                                                    <span id="re-tbl-picker-label" class="text-brand-600 font-mono">Chọn kích thước</span>
+                                                </div>
+                                                <div id="re-tbl-picker-grid" class="grid grid-cols-8 gap-1"></div>
+                                                <button type="button" onclick="closeAllEditorPopovers(); promptInsertRuleTable()" class="w-full py-1.5 rounded-xl bg-slate-100 hover:bg-brand-50 text-slate-700 hover:text-brand-700 text-[11px] font-bold transition-colors">
+                                                    <i class="fa-solid fa-sliders mr-1"></i>Nhập số dòng / cột tùy ý...
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="re-ribbon-label">Bảng</div>
+                                </div>
+
+                                <!-- Nhóm 4: Ký hiệu, Ảnh, Link, Đường kẻ -->
+                                <div class="re-ribbon-group border-r-0 pr-0">
+                                    <div class="re-ribbon-controls">
+                                        <div class="relative re-pop-wrap">
+                                            <button type="button" onmousedown="event.preventDefault(); toggleEditorPopover('re-pop-symbols')" class="editor-tool-btn border border-slate-200 bg-white" title="Chèn ký hiệu mũi tên, dấu, phiên âm IPA">
+                                                <i class="fa-solid fa-icons text-violet-600 mr-1"></i>Ký hiệu & IPA
+                                            </button>
+                                            <div id="re-pop-symbols" class="re-popover hidden absolute right-0 sm:left-0 top-full mt-1.5 z-40 w-72 p-3 rounded-2xl bg-white border border-slate-200 shadow-xl space-y-2.5">
+                                                <div class="text-[11px] font-bold text-slate-500 uppercase">Mũi tên & Dấu quy tắc</div>
+                                                <div class="flex flex-wrap gap-1" id="re-symbol-basic"></div>
+                                                <div class="text-[11px] font-bold text-slate-500 uppercase pt-1.5 border-t border-slate-100">Ký hiệu phiên âm IPA</div>
+                                                <div class="flex flex-wrap gap-1" id="re-symbol-ipa"></div>
+                                            </div>
+                                        </div>
+
+                                        <button type="button" onmousedown="event.preventDefault(); triggerRuleImageUpload()" class="editor-tool-btn border border-slate-200 bg-white" title="Tải ảnh từ máy (tự nén)"><i class="fa-regular fa-image mr-1 text-sky-600"></i>Ảnh</button>
+                                        <input type="file" id="re-img-upload-input" accept="image/*" class="hidden" onchange="handleRuleImageFileChange(event)">
+
+                                        <button type="button" onmousedown="event.preventDefault(); promptInsertRuleLink()" class="editor-tool-btn border border-slate-200 bg-white" title="Chèn liên kết (Link)"><i class="fa-solid fa-link mr-1 text-brand-600"></i>Link</button>
+                                        <button type="button" onmousedown="event.preventDefault(); insertRuleHr()" class="editor-tool-btn border border-slate-200 bg-white" title="Chèn đường kẻ ngang phân cách"><i class="fa-solid fa-minus mr-1"></i>Đường kẻ</button>
+                                    </div>
+                                    <div class="re-ribbon-label">Đối tượng</div>
+                                </div>
+                            </div>
+
+                            <!-- ===== PANEL 3: BẢNG (Kích thước bảng · Cột & Hàng · Dòng/Cột · Ô & Giao diện) ===== -->
+                            <div id="re-rpanel-table" class="re-ribbon-panel hidden">
+                                <!-- Khi chưa chọn ô trong bảng -->
+                                <div id="re-table-empty-state" class="flex flex-wrap items-center justify-between gap-2 py-1.5 px-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600">
+                                    <div class="flex items-center gap-2">
+                                        <i class="fa-solid fa-circle-info text-brand-600"></i>
+                                        <span>Nhấn chuột vào <b>một ô bất kỳ trong bảng</b> để chỉnh kích thước bảng, cột, hàng, màu ô và gộp/tách ô. (Bạn cũng có thể <b>kéo trực tiếp viền giữa 2 cột</b> để thu hẹp/mở rộng cột).</span>
+                                    </div>
+                                    <button type="button" onclick="promptInsertRuleTable()" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shrink-0">
+                                        <i class="fa-solid fa-plus mr-1"></i>Tạo bảng mới
+                                    </button>
+                                </div>
+
+                                <!-- Khi đang đặt chuột trong bảng -->
+                                <div id="re-table-toolbar" class="hidden flex-wrap items-stretch gap-y-2">
+                                    <!-- Nhóm 1: Kích thước bảng -->
+                                    <div class="re-ribbon-group">
+                                        <div class="re-ribbon-controls">
+                                            <div class="inline-flex items-center gap-1 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
+                                                <span class="text-[11px] font-bold text-slate-500">Rộng:</span>
+                                                <input id="re-tbl-width" type="text" value="100%" onchange="setRuleTableWidth(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault(); setRuleTableWidth(this.value);}" class="w-14 px-1 py-0.5 rounded border border-slate-200 text-xs font-mono text-center bg-white" title="Độ rộng cả bảng (VD: 100%, 80%, 550px)">
+                                                <button type="button" onmousedown="event.preventDefault(); setRuleTableWidth('50%')" class="px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-brand-50 text-[10px] font-bold">50%</button>
+                                                <button type="button" onmousedown="event.preventDefault(); setRuleTableWidth('75%')" class="px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-brand-50 text-[10px] font-bold">75%</button>
+                                                <button type="button" onmousedown="event.preventDefault(); setRuleTableWidth('100%')" class="px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-brand-50 text-[10px] font-bold">100%</button>
+                                            </div>
+                                            <div class="inline-flex items-center gap-1 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
+                                                <span class="text-[11px] font-bold text-slate-500">Cao:</span>
+                                                <input id="re-tbl-height" type="text" value="auto" onchange="setRuleTableHeight(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault(); setRuleTableHeight(this.value);}" class="w-14 px-1 py-0.5 rounded border border-slate-200 text-xs font-mono text-center bg-white" title="Chiều cao cả bảng (VD: auto, 300px)">
+                                            </div>
+                                            <button type="button" onmousedown="event.preventDefault(); alignRuleTable('left')" class="editor-tool-btn" title="Đặt bảng sát trái"><i class="fa-solid fa-align-left"></i></button>
+                                            <button type="button" onmousedown="event.preventDefault(); alignRuleTable('center')" class="editor-tool-btn" title="Căn giữa bảng"><i class="fa-solid fa-align-center"></i></button>
+                                            <button type="button" onmousedown="event.preventDefault(); alignRuleTable('right')" class="editor-tool-btn" title="Đặt bảng sát phải"><i class="fa-solid fa-align-right"></i></button>
+                                            <button type="button" onmousedown="event.preventDefault(); resetRuleTableSizes()" class="editor-tool-btn text-amber-700 bg-amber-50 border border-amber-200/80" title="Chia đều lại tất cả các cột & đặt bảng về 100%"><i class="fa-solid fa-rotate mr-1"></i>Đều lại</button>
+                                        </div>
+                                        <div class="re-ribbon-label">Kích thước bảng</div>
+                                    </div>
+
+                                    <!-- Nhóm 2: Cột & Hàng đang chọn -->
+                                    <div class="re-ribbon-group">
+                                        <div class="re-ribbon-controls">
+                                            <div class="inline-flex items-center gap-1 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200" title="Tăng cột này sẽ tự thu hẹp cột kế bên (giữ nguyên độ rộng bảng)">
+                                                <span class="text-[11px] font-bold text-indigo-600">Cột:</span>
+                                                <button type="button" onmousedown="event.preventDefault(); nudgeRuleColWidth(-5)" class="w-5 h-5 rounded bg-white border border-slate-200 hover:bg-slate-100 font-bold" title="Thu hẹp cột 5% (mở rộng cột kế bên)">−</button>
+                                                <input id="re-col-width" type="text" placeholder="auto" onchange="setRuleColWidth(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault(); setRuleColWidth(this.value);}" class="w-14 px-1 py-0.5 rounded border border-slate-200 text-xs font-mono text-center bg-white" title="Nhập % hoặc px (VD: 30% hoặc 180px)">
+                                                <button type="button" onmousedown="event.preventDefault(); nudgeRuleColWidth(5)" class="w-5 h-5 rounded bg-white border border-slate-200 hover:bg-slate-100 font-bold" title="Mở rộng cột 5% (thu hẹp cột kế bên)">+</button>
+                                            </div>
+                                            <div class="inline-flex items-center gap-1 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
+                                                <span class="text-[11px] font-bold text-emerald-600">Hàng:</span>
+                                                <button type="button" onmousedown="event.preventDefault(); nudgeRuleRowHeight(-12)" class="w-5 h-5 rounded bg-white border border-slate-200 hover:bg-slate-100 font-bold" title="Giảm chiều cao hàng 12px">−</button>
+                                                <input id="re-row-height" type="text" placeholder="auto" onchange="setRuleRowHeight(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault(); setRuleRowHeight(this.value);}" class="w-14 px-1 py-0.5 rounded border border-slate-200 text-xs font-mono text-center bg-white" title="Nhập chiều cao hàng (VD: 60px)">
+                                                <button type="button" onmousedown="event.preventDefault(); nudgeRuleRowHeight(12)" class="w-5 h-5 rounded bg-white border border-slate-200 hover:bg-slate-100 font-bold" title="Tăng chiều cao hàng 12px">+</button>
+                                            </div>
+                                        </div>
+                                        <div class="re-ribbon-label">Cột & Hàng</div>
+                                    </div>
+
+                                    <!-- Nhóm 3: Thêm / Xóa Dòng & Cột -->
+                                    <div class="re-ribbon-group">
+                                        <div class="re-ribbon-controls">
+                                            <button type="button" onmousedown="event.preventDefault(); modifyRuleTable('addRowBefore')" class="editor-tool-btn border border-slate-200 bg-white" title="Thêm dòng phía trên">+Trên</button>
+                                            <button type="button" onmousedown="event.preventDefault(); modifyRuleTable('addRow')" class="editor-tool-btn border border-slate-200 bg-white" title="Thêm dòng phía dưới">+Dưới</button>
+                                            <button type="button" onmousedown="event.preventDefault(); modifyRuleTable('addColBefore')" class="editor-tool-btn border border-slate-200 bg-white" title="Thêm cột bên trái">+Trái</button>
+                                            <button type="button" onmousedown="event.preventDefault(); modifyRuleTable('addCol')" class="editor-tool-btn border border-slate-200 bg-white" title="Thêm cột bên phải">+Phải</button>
+                                            <button type="button" onmousedown="event.preventDefault(); modifyRuleTable('delRow')" class="editor-tool-btn border border-rose-200 bg-white text-rose-600" title="Xóa dòng đang chọn">-Dòng</button>
+                                            <button type="button" onmousedown="event.preventDefault(); modifyRuleTable('delCol')" class="editor-tool-btn border border-rose-200 bg-white text-rose-600" title="Xóa cột đang chọn">-Cột</button>
+                                            <button type="button" onmousedown="event.preventDefault(); modifyRuleTable('delTable')" class="editor-tool-btn border border-rose-200 bg-rose-50 text-rose-700" title="Xóa toàn bộ bảng"><i class="fa-solid fa-trash"></i></button>
+                                        </div>
+                                        <div class="re-ribbon-label">Dòng & Cột</div>
+                                    </div>
+
+                                    <!-- Nhóm 4: Gộp/Tách ô, Màu ô & Căn dọc -->
+                                    <div class="re-ribbon-group border-r-0 pr-0">
+                                        <div class="re-ribbon-controls">
+                                            <div class="relative re-pop-wrap">
+                                                <button type="button" onmousedown="event.preventDefault(); toggleEditorPopover('re-pop-cellbg')" class="editor-tool-btn bg-white border border-slate-200 inline-flex items-center gap-1" title="Tô màu nền ô hoặc cả hàng">
+                                                    <i class="fa-solid fa-fill-drip text-brand-600"></i> Màu ô
+                                                </button>
+                                                <div id="re-pop-cellbg" class="re-popover hidden absolute right-0 sm:left-0 top-full mt-1.5 z-40 w-64 p-3 rounded-2xl bg-white border border-slate-200 shadow-xl space-y-2.5">
+                                                    <div class="flex items-center justify-between text-[11px] font-bold text-slate-600">
+                                                        <span>Màu nền ô bảng</span>
+                                                        <label class="inline-flex items-center gap-1 cursor-pointer text-brand-600">
+                                                            <input type="checkbox" id="re-cellbg-wholerow" class="accent-brand-600"> Cả hàng
+                                                        </label>
+                                                    </div>
+                                                    <div class="grid grid-cols-8 gap-1.5" id="re-cellbg-grid"></div>
+                                                    <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+                                                        <button type="button" onmousedown="event.preventDefault(); applyRuleCellBg('')" class="text-[11px] font-bold text-rose-600 hover:underline">Bỏ màu nền</button>
+                                                        <input type="color" value="#eff6ff" onchange="applyRuleCellBg(this.value)" class="w-7 h-6 border border-slate-200 rounded cursor-pointer bg-transparent" title="Màu nền tự chọn">
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <button type="button" onmousedown="event.preventDefault(); modifyRuleTable('mergeRight')" class="editor-tool-btn border border-slate-200 bg-white" title="Gộp ô này với ô bên phải">Gộp ngang</button>
+                                            <button type="button" onmousedown="event.preventDefault(); modifyRuleTable('mergeDown')" class="editor-tool-btn border border-slate-200 bg-white" title="Gộp ô này với ô phía dưới">Gộp dọc</button>
+                                            <button type="button" onmousedown="event.preventDefault(); modifyRuleTable('splitCell')" class="editor-tool-btn border border-slate-200 bg-white" title="Tách ô đã gộp">Tách ô</button>
+                                            <button type="button" onmousedown="event.preventDefault(); toggleRuleCellHeader()" class="editor-tool-btn border border-slate-200 bg-white" title="Đổi giữa ô Tiêu đề (in đậm) và ô thường">Ô tiêu đề</button>
+                                            <button type="button" onmousedown="event.preventDefault(); setRuleCellVAlign('top')" class="editor-tool-btn" title="Căn chữ lên trên ô">↑</button>
+                                            <button type="button" onmousedown="event.preventDefault(); setRuleCellVAlign('middle')" class="editor-tool-btn" title="Căn chữ giữa ô theo chiều dọc">↕</button>
+                                            <button type="button" onmousedown="event.preventDefault(); setRuleCellVAlign('bottom')" class="editor-tool-btn" title="Căn chữ xuống dưới ô">↓</button>
+                                        </div>
+                                        <div class="re-ribbon-label">Ô & Gộp ô</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -1201,6 +1506,32 @@
                             </div>
                         </div>
 
+                        <!-- Sound Effects (SFX) & Intro Settings Card -->
+                        <div class="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm">
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-10 h-10 rounded-2xl bg-emerald-50 border border-emerald-200/80 text-emerald-600 flex items-center justify-center shrink-0">
+                                        <i class="sfx-toggle-icon fa-solid fa-volume-high text-base"></i>
+                                    </div>
+                                    <div>
+                                        <h3 class="text-base font-extrabold text-slate-900">Âm thanh Hiệu ứng & Intro ôn tập</h3>
+                                        <p class="text-xs text-slate-500">Tiếng đếm ngược 5-4-3-2-1 Bắt đầu, chọn đúng/sai và chúc mừng.</p>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <button type="button" onclick="playSfx('correct')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 text-xs font-bold transition-all" title="Nghe thử tiếng chọn đúng">
+                                        <i class="fa-solid fa-check mr-1 text-emerald-500"></i>Thử đúng
+                                    </button>
+                                    <button type="button" onclick="playSfx('wrong')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 text-xs font-bold transition-all" title="Nghe thử tiếng chọn sai">
+                                        <i class="fa-solid fa-xmark mr-1 text-rose-500"></i>Thử sai
+                                    </button>
+                                    <button type="button" id="profile-sfx-switch" onclick="toggleSfxEnabled()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-all">
+                                        Đang bật
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- Light / Dark Theme Card -->
                         <div class="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm">
                             <div class="flex items-center gap-3 mb-4">
@@ -1446,7 +1777,7 @@
                     <div class="p-4 sm:px-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/60">
                         <div>
                             <h3 class="text-sm font-bold text-slate-800">Nhật ký ôn tập của học viên</h3>
-                            <p class="text-xs text-slate-500">Theo dõi chi tiết các lượt ôn tập chọn nghĩa, điền từ, luyện gõ và flashcard.</p>
+                            <p class="text-xs text-slate-500">Theo dõi chi tiết các lượt ôn tập chọn nghĩa, điền từ, điền nghĩa và flashcard.</p>
                         </div>
                         <div class="flex items-center gap-2">
                             <select id="admin-history-user-filter" onchange="renderAdminHistory()" class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:border-brand-500">
@@ -1776,6 +2107,92 @@
             </form>
         </div>
     </div>
+
+    <!-- ==================== REVIEW COUNTDOWN INTRO OVERLAY (5 - 4 - 3 - 2 - 1 - BẮT ĐẦU!) ==================== -->
+    <div id="review-intro-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center select-none">
+        <div class="max-w-md w-full flex flex-col items-center">
+            <span id="ri-mode-badge" class="px-4 py-1.5 rounded-full bg-white/15 border border-white/25 text-blue-100 text-xs font-bold uppercase tracking-wider mb-2">
+                Ôn tập từ vựng
+            </span>
+            <h3 id="ri-topic-name" class="text-lg sm:text-xl font-extrabold text-white/95 line-clamp-1 mb-7">Tên chủ đề</h3>
+
+            <div class="relative flex items-center justify-center w-44 h-44 sm:w-52 sm:h-52 mb-6">
+                <div id="ri-ring-outer" class="absolute inset-0 rounded-full border-4 border-brand-400/50 ri-ring-pulse"></div>
+                <div id="ri-circle" class="relative w-36 h-36 sm:w-44 sm:h-44 rounded-full bg-gradient-to-br from-sky-500 via-blue-600 to-indigo-600 shadow-2xl shadow-brand-500/40 border-4 border-white/25 flex items-center justify-center">
+                    <span id="ri-number" class="text-6xl sm:text-7xl font-black text-white tracking-tight ri-pop">5</span>
+                </div>
+            </div>
+
+            <!-- 5 Progress Dots -->
+            <div id="ri-dots" class="flex items-center gap-2 mb-4">
+                <span class="ri-dot w-2.5 h-2.5 rounded-full bg-white/25 transition-all"></span>
+                <span class="ri-dot w-2.5 h-2.5 rounded-full bg-white/25 transition-all"></span>
+                <span class="ri-dot w-2.5 h-2.5 rounded-full bg-white/25 transition-all"></span>
+                <span class="ri-dot w-2.5 h-2.5 rounded-full bg-white/25 transition-all"></span>
+                <span class="ri-dot w-2.5 h-2.5 rounded-full bg-white/25 transition-all"></span>
+            </div>
+
+            <p id="ri-subtext" class="text-sm font-medium text-slate-300 mb-6">Chuẩn bị tập trung nào...</p>
+
+            <button type="button" onclick="skipReviewIntro()" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white/85 text-xs font-semibold transition-all">
+                Bỏ qua <i class="fa-solid fa-forward ml-1"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== REDESIGNED LEADERBOARD MODAL ==================== -->
+    <div id="leaderboard-modal" class="hidden fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-white rounded-3xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200/80 animate-fade-in overflow-hidden">
+            <!-- Hero Header -->
+            <div class="relative px-6 py-5 bg-gradient-to-r from-slate-900 via-brand-900 to-indigo-900 text-white overflow-hidden">
+                <div class="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-amber-400/15 blur-2xl pointer-events-none"></div>
+                <div class="relative flex items-start justify-between gap-3">
+                    <div class="flex items-center gap-3.5 min-w-0">
+                        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white flex items-center justify-center text-xl shadow-lg shadow-amber-500/30 shrink-0">
+                            <i class="fa-solid fa-trophy"></i>
+                        </div>
+                        <div class="min-w-0">
+                            <h3 id="lb-modal-title" class="text-lg sm:text-xl font-extrabold tracking-tight truncate">Bảng Xếp Hạng Ôn Tập</h3>
+                            <p id="lb-modal-subtitle" class="text-xs text-blue-200/90 mt-0.5 truncate">Vinh danh học viên chính xác & tốc độ cao nhất</p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="closeModal('leaderboard-modal')" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-white flex items-center justify-center transition-colors shrink-0">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                <!-- Scope & Period Switchers inside Header -->
+                <div class="relative flex flex-wrap items-center justify-between gap-2.5 mt-4 pt-3.5 border-t border-white/10">
+                    <div class="inline-flex p-1 rounded-xl bg-white/10 text-xs font-bold">
+                        <button type="button" id="lb-scope-topic" onclick="switchLeaderboardScope('topic')" class="px-3.5 py-1.5 rounded-lg transition-all">Chủ đề này</button>
+                        <button type="button" id="lb-scope-global" onclick="switchLeaderboardScope('global')" class="px-3.5 py-1.5 rounded-lg transition-all">Toàn hệ thống</button>
+                    </div>
+                    <div class="inline-flex p-1 rounded-xl bg-white/10 text-[11px] font-bold">
+                        <button type="button" data-lbperiod="all" onclick="setLeaderboardPeriodFilter('all')" class="lb-period-btn px-2.5 py-1 rounded-lg transition-all">Mọi lúc</button>
+                        <button type="button" data-lbperiod="week" onclick="setLeaderboardPeriodFilter('week')" class="lb-period-btn px-2.5 py-1 rounded-lg transition-all">Tuần này</button>
+                        <button type="button" data-lbperiod="today" onclick="setLeaderboardPeriodFilter('today')" class="lb-period-btn px-2.5 py-1 rounded-lg transition-all">Hôm nay</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Mode Filter Pills Bar -->
+            <div class="px-6 py-3 border-b border-slate-100 bg-slate-50/80 flex flex-wrap items-center justify-between gap-2">
+                <div id="lb-mode-filters" class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" data-lbmode="all" onclick="setLeaderboardModeFilter('all')" class="lb-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold transition-all">Tất cả</button>
+                    <button type="button" data-lbmode="matching" onclick="setLeaderboardModeFilter('matching')" class="lb-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold transition-all">Chọn nghĩa</button>
+                    <button type="button" data-lbmode="fill" onclick="setLeaderboardModeFilter('fill')" class="lb-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold transition-all">Điền từ</button>
+                    <button type="button" data-lbmode="fill-meaning" onclick="setLeaderboardModeFilter('fill-meaning')" class="lb-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold transition-all">Điền nghĩa</button>
+                </div>
+                <span id="lb-total-players" class="text-[11px] font-bold text-slate-400">0 học viên</span>
+            </div>
+
+            <!-- Leaderboard Content -->
+            <div id="lb-modal-body" class="p-5 sm:p-6 overflow-y-auto flex-1 space-y-5"></div>
+        </div>
+    </div>
+
+    <div id="re-resize-guide" class="hidden fixed z-50 bg-brand-500 pointer-events-none shadow-sm"></div>
+    <div id="re-resize-tooltip" class="hidden fixed z-50 px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-mono font-bold shadow-lg pointer-events-none whitespace-nowrap"></div>
 
     <!-- ==================== APPLICATION LOGIC & FIREBASE ==================== -->
     <script type="module" src="app.js"></script>

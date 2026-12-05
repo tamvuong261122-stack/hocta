@@ -168,17 +168,6 @@ let fcState = {
     reviewOnly: false
 };
 
-// Typing Practice State
-let tpState = {
-    mode: 'vi-to-en', // 'vi-to-en' | 'en-to-vi'
-    queue: [],
-    currentIndex: 0,
-    score: 0,
-    wrongWords: [],
-    answered: false,
-    hintLevel: 0
-};
-
 // Matching / Select Meaning Review State
 let mtState = {
     words: [],
@@ -283,6 +272,7 @@ const LS_KEYS = {
     RULES: 'vocaflow_rules_v2',
     THEME: 'vocaflow_theme_v2',
     MUSIC: 'vocaflow_music_prefs_v2',
+    SFX: 'vocaflow_sfx_enabled_v2',
     SESSION: 'vocaflow_session_uid_v2'
 };
 
@@ -591,6 +581,7 @@ function startFirestoreListeners() {
             appReviewHistory = remoteHistory;
             safeStorage.set(LS_KEYS.HISTORY, appReviewHistory);
             if (currentView === 'admin') renderAdminHistory();
+            refreshVisibleLeaderboards();
         }, (err) => console.warn('Review history snapshot error:', err));
 
         const progressCol = collection(db, 'artifacts', appId, 'public', 'data', 'progress');
@@ -905,6 +896,7 @@ function renderProfileView() {
 
     applyThemeUI(document.documentElement.classList.contains('dark'));
     updateMusicUI();
+    updateSfxUI();
 }
 
 window.handleUpdateProfile = async function(e) {
@@ -957,10 +949,32 @@ window.handleUpdateProfile = async function(e) {
     renderProfileView();
     showToast('Đã cập nhật thông tin tài khoản!', 'success');
 };
-async function recordReviewHistory(modeLabel, score, total, wrongWords = []) {
-    if (!currentUser || !currentTopicId) return;
+function computeReviewPoints(score, total, durationSec = 0) {
+    if (!score || score <= 0 || !total || total <= 0) return 0;
+    const ratio = Math.min(1, score / total);
+    const basePoints = score * 100;
+    const accBonus = Math.round(ratio * 100);
+    let speedBonus = 0;
+    if (durationSec > 0) {
+        const secPerWord = durationSec / total;
+        speedBonus = Math.max(0, Math.min(150, Math.round((8.5 - secPerWord) * 20 * ratio)));
+    }
+    return basePoints + accBonus + speedBonus;
+}
+
+async function recordReviewHistory(modeLabel, score, total, wrongWords = [], meta = {}) {
+    if (!currentUser || !currentTopicId) return null;
     const topic = appTopics.find(t => t.id === currentTopicId);
     const acc = total > 0 ? Math.round((score / total) * 100) : 0;
+    const durationSec = typeof meta.durationSec === 'number' && meta.durationSec >= 0
+        ? Math.round(meta.durationSec * 10) / 10
+        : 0;
+    const modeKey = meta.modeKey || inferReviewModeKey(modeLabel);
+    const isFullRun = meta.isFullRun !== false;
+    const points = typeof meta.points === 'number'
+        ? meta.points
+        : computeReviewPoints(score, total, durationSec);
+
     const cleanWrongWords = Array.isArray(wrongWords)
         ? wrongWords.map(w => ({
             en: String(w?.en || '').trim(),
@@ -976,16 +990,21 @@ async function recordReviewHistory(modeLabel, score, total, wrongWords = []) {
         topicId: currentTopicId,
         topicTitle: topic ? topic.title : 'Chủ đề đã xóa',
         mode: modeLabel,
+        modeKey,
         score,
         total,
         accuracy: acc,
+        durationSec,
+        points,
+        isFullRun,
         wrongWords: cleanWrongWords,
         completedAt: new Date().toISOString()
     };
 
     appReviewHistory.unshift(entry);
-    if (appReviewHistory.length > 300) appReviewHistory.length = 300;
+    if (appReviewHistory.length > 500) appReviewHistory.length = 500;
     safeStorage.set(LS_KEYS.HISTORY, appReviewHistory);
+    refreshVisibleLeaderboards();
 
     if (useFirebase && db) {
         try {
@@ -995,6 +1014,7 @@ async function recordReviewHistory(modeLabel, score, total, wrongWords = []) {
             console.warn('recordReviewHistory Firestore error:', err);
         }
     }
+    return entry;
 }
 
 // ============================================================
@@ -1225,6 +1245,13 @@ window.goHome = function() {
 
 window.navigateTo = function(viewName) {
     if (!currentUser) return;
+    if (typeof cancelReviewIntro === 'function') cancelReviewIntro();
+    if (viewName !== 'fill' && typeof clearFillAutoNextTimer === 'function') {
+        clearFillAutoNextTimer();
+    }
+    if (!['matching', 'fill'].includes(viewName) && typeof stopReviewTimer === 'function') {
+        stopReviewTimer();
+    }
     if (viewName === 'admin' && !canAccessAdminPanel(currentUser)) {
         showToast('Bạn không có quyền truy cập khu vực này!', 'error');
         viewName = 'my-topics';
@@ -1241,7 +1268,7 @@ window.navigateTo = function(viewName) {
     if (viewName === 'my-topics' && currentUser.role === 'admin') {
         viewName = 'admin';
     }
-    const practiceViews = ['flashcard', 'typing', 'matching', 'fill'];
+    const practiceViews = ['flashcard', 'matching', 'fill'];
     if (currentView !== viewName && !practiceViews.includes(currentView)) {
         previousView = currentView;
     }
@@ -1289,7 +1316,7 @@ function refreshCurrentView() {
 // ============================================================
 // 4. MY TOPICS & TOPIC CRUD
 // ============================================================
-function renderMyTopics() {
+window.renderMyTopics = function renderMyTopics() {
     const grid = document.getElementById('my-topics-grid');
     if (!grid || !currentUser) return;
 
@@ -1309,7 +1336,7 @@ function renderMyTopics() {
                     <i class="fa-solid fa-folder-plus"></i>
                 </div>
                 <h3 class="text-base font-bold text-slate-800">Chưa có chủ đề nào</h3>
-                <p class="text-sm text-slate-500 mt-1 mb-4">Hãy tạo bộ từ vựng đầu tiên của bạn để bắt đầu học Flashcard & Luyện gõ.</p>
+                <p class="text-sm text-slate-500 mt-1 mb-4">Hãy tạo bộ từ vựng đầu tiên của bạn để bắt đầu học Flashcard, Ôn tập & Điền từ.</p>
                 <button onclick="openTopicModal()" class="px-5 py-2.5 bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-all">
                     <i class="fa-solid fa-plus mr-1.5"></i> Tạo chủ đề mới
                 </button>
@@ -1507,7 +1534,7 @@ window.confirmDeleteTopic = function(topicId) {
 // ============================================================
 // 5. COMMUNITY TOPICS & SHARE CODE
 // ============================================================
-function renderCommunityTopics() {
+window.renderCommunityTopics = function renderCommunityTopics() {
     const grid = document.getElementById('community-grid');
     if (!grid) return;
 
@@ -2509,6 +2536,7 @@ window.shuffleFlashcards = function() {
 window.markCardStatus = async function(status) {
     const word = fcState.words[fcState.filteredIndices[fcState.currentIndex]];
     fcState.statuses[word.id] = status;
+    playSfx(status === 'known' ? 'correct' : 'tick');
     await saveProgressDoc(currentTopicId, fcState.statuses);
     const knownCount = Object.values(fcState.statuses).filter(s => s === 'known').length;
     if (status === 'known' && knownCount === fcState.words.length) {
@@ -2562,219 +2590,6 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ============================================================
-// 9. TYPING PRACTICE MODE (BI-DIRECTIONAL)
-// ============================================================
-window.startTyping = function(topicId, customWords = null) {
-    const topic = appTopics.find(t => t.id === topicId);
-    const sourceWords = customWords || topic?.words || [];
-    if (!topic || sourceWords.length === 0) {
-        showToast('Chủ đề này chưa có từ vựng để luyện gõ!', 'error');
-        return;
-    }
-
-    window.currentTopicId = topicId;
-    document.getElementById('tp-topic-title').textContent = topic.title;
-
-    const shuffled = [...sourceWords].sort(() => Math.random() - 0.5);
-    tpState = {
-        mode: tpState.mode || 'vi-to-en',
-        queue: shuffled,
-        currentIndex: 0,
-        score: 0,
-        wrongWords: [],
-        answered: false,
-        hintLevel: 0
-    };
-
-    navigateTo('typing');
-    updateTypingModeButtons();
-    document.getElementById('tp-quiz-container').classList.remove('hidden');
-    document.getElementById('tp-summary-container').classList.add('hidden');
-    renderTypingQuestion();
-};
-
-window.setTypingMode = function(mode) {
-    tpState.mode = mode;
-    updateTypingModeButtons();
-    startTyping(currentTopicId);
-};
-
-function updateTypingModeButtons() {
-    const btnViEn = document.getElementById('tp-mode-vi-en');
-    const btnEnVi = document.getElementById('tp-mode-en-vi');
-    const activeCls = 'flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all bg-brand-600 text-white shadow-sm';
-    const inactiveCls = 'flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:bg-slate-50';
-
-    btnViEn.className = tpState.mode === 'vi-to-en' ? activeCls : inactiveCls;
-    btnEnVi.className = tpState.mode === 'en-to-vi' ? activeCls : inactiveCls;
-}
-
-function renderTypingQuestion() {
-    const word = tpState.queue[tpState.currentIndex];
-    const isViToEn = tpState.mode === 'vi-to-en';
-
-    document.getElementById('tp-current-num').textContent = tpState.currentIndex + 1;
-    document.getElementById('tp-total-num').textContent = tpState.queue.length;
-    document.getElementById('tp-score-num').textContent = tpState.score;
-    const pct = Math.round((tpState.currentIndex / tpState.queue.length) * 100);
-    document.getElementById('tp-progress-bar').style.width = pct + '%';
-
-    document.getElementById('tp-prompt-label').textContent = isViToEn ? 'Nhập từ Tiếng Anh cho nghĩa sau:' : 'Nhập nghĩa Tiếng Việt cho từ sau:';
-    document.getElementById('tp-prompt-word').textContent = isViToEn ? word.vi : word.en;
-    document.getElementById('tp-prompt-phonetic').textContent = !isViToEn ? (word.phonetic || '') : '';
-    document.getElementById('tp-speak-btn').classList.toggle('hidden', isViToEn);
-
-    const tpPosEl = document.getElementById('tp-prompt-pos');
-    if (tpPosEl) {
-        tpPosEl.textContent = word.pos || '';
-        tpPosEl.classList.toggle('hidden', !word.pos);
-    }
-
-    const input = document.getElementById('tp-answer-input');
-    input.value = '';
-    input.disabled = false;
-    input.className = 'w-full px-4 py-3.5 rounded-2xl border-2 border-slate-200 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 outline-none text-base font-medium text-center transition-all';
-    input.placeholder = isViToEn ? 'Nhập từ tiếng Anh...' : 'Nhập nghĩa tiếng Việt...';
-    input.focus();
-
-    document.getElementById('tp-feedback').classList.add('hidden');
-    document.getElementById('tp-hint-box').classList.add('hidden');
-    document.getElementById('tp-hint-btn').classList.remove('hidden');
-    document.getElementById('tp-submit-btn').classList.remove('hidden');
-    document.getElementById('tp-next-btn').classList.add('hidden');
-
-    tpState.answered = false;
-    tpState.hintLevel = 0;
-}
-
-window.speakTypingPrompt = function() {
-    const word = tpState.queue[tpState.currentIndex];
-    if (word) speakWord(word);
-};
-
-window.showTypingHint = function() {
-    const word = tpState.queue[tpState.currentIndex];
-    const target = tpState.mode === 'vi-to-en' ? word.en : word.vi;
-    tpState.hintLevel = Math.min(tpState.hintLevel + 1, Math.max(1, Math.floor(target.length / 2)));
-
-    const revealed = target.slice(0, tpState.hintLevel);
-    const masked = target.slice(tpState.hintLevel).replace(/[^\s]/g, '•');
-    const hintBox = document.getElementById('tp-hint-box');
-    hintBox.innerHTML = `<i class="fa-regular fa-lightbulb"></i> Gợi ý: ${escapeHtml(revealed + masked)}`;
-    hintBox.classList.remove('hidden');
-    document.getElementById('tp-answer-input').focus();
-};
-
-window.handleTypingSubmit = function(e) {
-    e.preventDefault();
-    if (tpState.answered) {
-        nextTypingQuestion();
-        return;
-    }
-
-    const input = document.getElementById('tp-answer-input');
-    const userAns = normalizeAnswer(input.value);
-    if (!userAns) return;
-
-    const word = tpState.queue[tpState.currentIndex];
-    const expectedRaw = tpState.mode === 'vi-to-en' ? word.en : word.vi;
-
-    const validVariants = expectedRaw.split(/[,;/]/).map(s => normalizeAnswer(s)).filter(Boolean);
-    validVariants.push(normalizeAnswer(expectedRaw));
-
-    const isCorrect = validVariants.includes(userAns);
-    tpState.answered = true;
-    input.disabled = true;
-
-    const fb = document.getElementById('tp-feedback');
-    fb.classList.remove('hidden');
-
-    if (isCorrect) {
-        tpState.score++;
-        document.getElementById('tp-score-num').textContent = tpState.score;
-        input.classList.add('border-emerald-500', 'bg-emerald-50/50', 'text-emerald-800');
-        fb.className = 'p-4 rounded-2xl text-sm font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-between';
-        fb.innerHTML = `<span><i class="fa-solid fa-circle-check mr-2"></i>Chính xác! Đáp án: <b>${escapeHtml(expectedRaw)}</b></span>`;
-        speakWord(word);
-    } else {
-        tpState.wrongWords.push(word);
-        input.classList.add('border-rose-500', 'bg-rose-50/50', 'text-rose-800');
-        fb.className = 'p-4 rounded-2xl text-sm font-medium bg-rose-50 text-rose-700 border border-rose-200';
-        fb.innerHTML = `
-            <div class="font-bold"><i class="fa-solid fa-circle-xmark mr-1.5"></i>Chưa chính xác!</div>
-            <div class="mt-1">Đáp án chuẩn: <b class="text-slate-900">${escapeHtml(expectedRaw)}</b> ${word.phonetic ? `<span class="font-mono text-xs text-slate-500">(${escapeHtml(word.phonetic)})</span>` : ''}</div>
-        `;
-    }
-
-    document.getElementById('tp-hint-btn').classList.add('hidden');
-    document.getElementById('tp-submit-btn').classList.add('hidden');
-    const nextBtn = document.getElementById('tp-next-btn');
-    nextBtn.classList.remove('hidden');
-    nextBtn.innerHTML = tpState.currentIndex < tpState.queue.length - 1
-        ? 'Câu tiếp theo <i class="fa-solid fa-arrow-right ml-1.5"></i>'
-        : 'Xem kết quả <i class="fa-solid fa-flag-checkered ml-1.5"></i>';
-    nextBtn.focus();
-};
-
-window.nextTypingQuestion = function() {
-    if (tpState.currentIndex < tpState.queue.length - 1) {
-        tpState.currentIndex++;
-        renderTypingQuestion();
-    } else {
-        showTypingSummary();
-    }
-};
-
-function showTypingSummary() {
-    document.getElementById('tp-quiz-container').classList.add('hidden');
-    document.getElementById('tp-summary-container').classList.remove('hidden');
-
-    const total = tpState.queue.length;
-    const correct = tpState.score;
-    const acc = Math.round((correct / total) * 100);
-    const modeText = tpState.mode === 'vi-to-en' ? 'Luyện gõ (Việt → Anh)' : 'Luyện gõ (Anh → Việt)';
-    recordReviewHistory(modeText, correct, total, tpState.wrongWords);
-
-    document.getElementById('tp-sum-total').textContent = total;
-    document.getElementById('tp-sum-correct').textContent = correct;
-    document.getElementById('tp-sum-acc').textContent = acc + '%';
-
-    let msg = 'Cố gắng luyện tập thêm nhé!';
-    if (acc === 100) msg = 'Xuất sắc! Bạn đã thuộc hoàn toàn bộ từ này!';
-    else if (acc >= 80) msg = 'Rất tốt! Bạn nắm vững phần lớn từ vựng.';
-    else if (acc >= 50) msg = 'Khá ổn! Hãy ôn lại những từ làm sai bên dưới.';
-    document.getElementById('tp-summary-msg').textContent = msg;
-
-    const wrongSec = document.getElementById('tp-wrong-section');
-    const retryWrongBtn = document.getElementById('tp-retry-wrong-btn');
-
-    if (tpState.wrongWords.length > 0) {
-        wrongSec.classList.remove('hidden');
-        retryWrongBtn.classList.remove('hidden');
-        document.getElementById('tp-wrong-list').innerHTML = tpState.wrongWords.map(w => `
-            <div class="p-3 rounded-xl bg-rose-50/70 border border-rose-100 flex items-center justify-between text-sm">
-                <div>
-                    <span class="font-bold text-slate-900">${escapeHtml(w.en)}</span>
-                    <span class="text-slate-400 mx-1.5">—</span>
-                    <span class="text-slate-700">${escapeHtml(w.vi)}</span>
-                </div>
-                <button onclick="speakText('${escapeJs(w.en)}')" class="text-brand-600 hover:text-brand-700 p-1">
-                    <i class="fa-solid fa-volume-high text-xs"></i>
-                </button>
-            </div>
-        `).join('');
-    } else {
-        wrongSec.classList.add('hidden');
-        retryWrongBtn.classList.add('hidden');
-    }
-}
-
-window.retryWrongTyping = function() {
-    if (tpState.wrongWords.length > 0) {
-        startTyping(currentTopicId, [...tpState.wrongWords]);
-    }
-};
-
 function normalizeAnswer(str) {
     return (str || '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
@@ -2824,28 +2639,44 @@ window.startMatchingReview = function(topicId, customWords = null) {
         totalScore: 0,
         totalAnswered: 0,
         allFailedWords: [],
-        lockedTurn: false
+        lockedTurn: false,
+        isFullRun: !customWords
     };
 
-    document.getElementById('mt-start-label').textContent = 'Bắt đầu';
+    document.getElementById('mt-start-label').textContent = 'Làm lại';
     document.getElementById('mt-summary-box').classList.add('hidden');
     navigateTo('matching');
+    updateSfxUI();
+    resetReviewTimerUI('mt-timer');
     renderMatchingBoard();
+    beginMatchingSession();
 };
 
 window.beginMatchingSession = function() {
     if (!mtState.allWords || mtState.allWords.length < 2) return;
+    const topic = appTopics.find(t => t.id === currentTopicId);
     const shuffledAll = [...mtState.allWords].sort(() => Math.random() - 0.5);
     mtState.rounds = buildBalancedRounds(shuffledAll, 8);
     mtState.roundIndex = 0;
     mtState.totalScore = 0;
     mtState.totalAnswered = 0;
     mtState.allFailedWords = [];
-    mtState.started = true;
+    mtState.started = false;
 
     document.getElementById('mt-start-label').textContent = 'Làm lại';
     document.getElementById('mt-summary-box').classList.add('hidden');
-    loadMatchingRound(0);
+    resetReviewTimerUI('mt-timer');
+
+    runReviewCountdownIntro({
+        modeLabel: `Ôn tập chọn nghĩa · ${shuffledAll.length} từ`,
+        topicTitle: topic ? topic.title : 'Ôn tập từ vựng',
+        onComplete: () => {
+            if (currentView !== 'matching') return;
+            mtState.started = true;
+            startReviewTimer('mt-timer');
+            loadMatchingRound(0);
+        }
+    });
 };
 
 function loadMatchingRound(rIdx) {
@@ -2984,14 +2815,16 @@ window.chooseViMeaning = function(chosenWordId) {
     if (!activeWord || mtState.matchedIds[activeWord.id] || mtState.failedIds[activeWord.id]) return;
 
     if (chosenWordId === activeWord.id) {
+        playSfx('correct');
         mtState.matchedIds[activeWord.id] = true;
         mtState.wrongIds = {};
         mtState.score++;
         mtState.totalScore++;
         mtState.totalAnswered++;
-        speakWord(activeWord);
+        setTimeout(() => speakWord(activeWord), 180);
         advanceMatchingAfterTurn(mtState.activeIndex);
     } else {
+        playSfx('wrong');
         mtState.failedIds[activeWord.id] = true;
         mtState.allFailedWords.push(activeWord);
         mtState.totalAnswered++;
@@ -3010,10 +2843,29 @@ window.chooseViMeaning = function(chosenWordId) {
 };
 
 function showMatchingSummary() {
+    const durationSec = stopReviewTimer();
     const total = mtState.allWords.length;
-    recordReviewHistory('Ôn tập chọn nghĩa', mtState.totalScore, total, mtState.allFailedWords);
+    const acc = total > 0 ? Math.round((mtState.totalScore / total) * 100) : 0;
+    const points = computeReviewPoints(mtState.totalScore, total, durationSec);
+    playSfx('victory', acc >= 80 ? 'high' : 'normal');
+
+    recordReviewHistory('Ôn tập chọn nghĩa', mtState.totalScore, total, mtState.allFailedWords, {
+        durationSec,
+        points,
+        modeKey: 'matching',
+        isFullRun: mtState.isFullRun !== false
+    }).then((savedEntry) => {
+        renderInlineTopicLeaderboard('mt-leaderboard-box', currentTopicId, 'matching', savedEntry);
+    });
+
     document.getElementById('mt-summary-box').classList.remove('hidden');
     document.getElementById('mt-summary-detail').textContent = `Bạn đã chọn đúng ${mtState.totalScore}/${total} từ tiếng Anh với nghĩa tiếng Việt.`;
+    const accEl = document.getElementById('mt-sum-acc');
+    const timeEl = document.getElementById('mt-sum-time');
+    const ptsEl = document.getElementById('mt-sum-points');
+    if (accEl) accEl.textContent = acc + '%';
+    if (timeEl) timeEl.textContent = formatDurationShort(durationSec);
+    if (ptsEl) ptsEl.textContent = points.toLocaleString('vi-VN') + ' đ';
 
     const wrongSec = document.getElementById('mt-wrong-section');
     const retryBtn = document.getElementById('mt-retry-wrong-btn');
@@ -3041,14 +2893,66 @@ function showMatchingSummary() {
 window.retryWrongMatching = function() {
     if (mtState.allFailedWords.length >= 2) {
         startMatchingReview(currentTopicId, [...mtState.allFailedWords]);
-        beginMatchingSession();
     }
 };
 
 // ============================================================
-// 9C. FILL IN THE WORD MODE (CÓ TỪ LOẠI & ÔN LẠI TỪ SAI)
+// 9C. FILL IN THE WORD / MEANING MODE (2 CHẾ ĐỘ: ĐIỀN TỪ & ĐIỀN NGHĨA + INTRO 5-1)
 // ============================================================
-window.startFillWordMode = function(topicId, customWords = null) {
+const FILL_AUTO_NEXT_MS = 3500;
+let fwAutoNextTimeout = null;
+let fwAutoNextInterval = null;
+
+function clearFillAutoNextTimer() {
+    if (fwAutoNextTimeout) {
+        clearTimeout(fwAutoNextTimeout);
+        fwAutoNextTimeout = null;
+    }
+    if (fwAutoNextInterval) {
+        clearInterval(fwAutoNextInterval);
+        fwAutoNextInterval = null;
+    }
+    const bar = document.getElementById('fw-auto-bar');
+    if (bar) {
+        bar.classList.remove('fw-auto-progress-run');
+        bar.style.width = '0%';
+    }
+}
+
+function scheduleFillAutoNext() {
+    clearFillAutoNextTimer();
+    const isLast = fwState.currentIndex >= fwState.queue.length - 1;
+    const baseText = isLast ? 'Xem kết quả' : 'Câu tiếp theo';
+    const iconHtml = isLast ? '<i class="fa-solid fa-flag-checkered ml-1.5"></i>' : '<i class="fa-solid fa-arrow-right ml-1.5"></i>';
+    const labelEl = document.getElementById('fw-next-btn-label');
+    const barEl = document.getElementById('fw-auto-bar');
+
+    const startedAt = performance.now();
+    const updateLabel = () => {
+        if (!labelEl) return;
+        const leftMs = Math.max(0, FILL_AUTO_NEXT_MS - (performance.now() - startedAt));
+        const leftSec = Math.max(1, Math.ceil(leftMs / 1000));
+        labelEl.innerHTML = `${baseText} <span class="opacity-80 text-xs font-normal">(tự chuyển sau ${leftSec}s)</span> ${iconHtml}`;
+    };
+
+    updateLabel();
+    if (barEl) {
+        barEl.classList.remove('fw-auto-progress-run');
+        void barEl.offsetWidth;
+        barEl.classList.add('fw-auto-progress-run');
+    }
+
+    fwAutoNextInterval = setInterval(updateLabel, 250);
+    fwAutoNextTimeout = setTimeout(() => {
+        if (currentView !== 'fill' || !fwState.started || !fwState.answered) {
+            clearFillAutoNextTimer();
+            return;
+        }
+        nextFillWordQuestion();
+    }, FILL_AUTO_NEXT_MS);
+}
+
+window.startFillWordMode = function(topicId, customWords = null, forcedMode = null) {
     const topic = appTopics.find(t => t.id === topicId);
     const sourceWords = customWords || topic?.words || [];
     if (!topic || sourceWords.length === 0) {
@@ -3058,51 +2962,114 @@ window.startFillWordMode = function(topicId, customWords = null) {
 
     window.currentTopicId = topicId;
     document.getElementById('fw-topic-title').textContent = topic.title;
+    const countEl = document.getElementById('fw-picker-word-count');
+    if (countEl) countEl.textContent = `${sourceWords.length} từ vựng`;
 
     fwState = {
+        mode: forcedMode || fwState.mode || 'vi-to-en',
         queue: [...sourceWords],
-        started: !!customWords,
+        started: false,
         currentIndex: 0,
         score: 0,
         wrongWords: [],
         answered: false,
-        revealedCount: 0
+        revealedCount: 0,
+        isFullRun: !customWords
     };
 
     if (customWords) {
         fwState.queue.sort(() => Math.random() - 0.5);
     }
 
-    document.getElementById('fw-start-label').textContent = customWords ? 'Làm lại' : 'Bắt đầu';
-    document.getElementById('fw-card-container').classList.remove('hidden');
-    document.getElementById('fw-summary-container').classList.add('hidden');
     navigateTo('fill');
-    renderFillWordQuestion();
+    updateSfxUI();
+    resetReviewTimerUI('fw-timer');
+
+    if (customWords) {
+        // Ôn lại các từ sai -> giữ nguyên chế độ hiện tại và vào thẳng intro 5-4-3-2-1
+        launchFillSessionWithIntro(topic.title, true);
+    } else {
+        // Mở màn chọn 2 chế độ: Điền từ / Điền nghĩa
+        showFillModePicker();
+    }
 };
 
-window.beginFillWordSession = function() {
+window.showFillModePicker = function() {
+    clearFillAutoNextTimer();
+    cancelReviewIntro();
+    stopReviewTimer();
+    fwState.started = false;
+    document.getElementById('fw-mode-picker')?.classList.remove('hidden');
+    document.getElementById('fw-progress-card')?.classList.add('hidden');
+    document.getElementById('fw-card-container')?.classList.add('hidden');
+    document.getElementById('fw-summary-container')?.classList.add('hidden');
+    document.getElementById('fw-switch-mode-btn')?.classList.add('hidden');
+    document.getElementById('fw-start-btn')?.classList.add('hidden');
+};
+
+window.selectFillModeAndStart = function(mode) {
     const topic = appTopics.find(t => t.id === currentTopicId);
     if (!topic || !topic.words || topic.words.length === 0) return;
 
-    const shuffled = [...topic.words].sort(() => Math.random() - 0.5);
     fwState = {
-        queue: shuffled,
-        started: true,
+        mode: mode === 'en-to-vi' ? 'en-to-vi' : 'vi-to-en',
+        queue: [...topic.words].sort(() => Math.random() - 0.5),
+        started: false,
         currentIndex: 0,
         score: 0,
         wrongWords: [],
         answered: false,
-        revealedCount: 0
+        revealedCount: 0,
+        isFullRun: true
     };
-
-    document.getElementById('fw-start-label').textContent = 'Làm lại';
-    document.getElementById('fw-card-container').classList.remove('hidden');
-    document.getElementById('fw-summary-container').classList.add('hidden');
-    renderFillWordQuestion();
+    launchFillSessionWithIntro(topic.title, false);
 };
 
+window.beginFillWordSession = function() {
+    selectFillModeAndStart(fwState.mode || 'vi-to-en');
+};
+
+function launchFillSessionWithIntro(topicTitle, isRetryWrong = false) {
+    const isEnToVi = fwState.mode === 'en-to-vi';
+    const modeName = isEnToVi ? 'Điền nghĩa (Anh → Việt)' : 'Điền từ (Việt → Anh)';
+
+    document.getElementById('fw-mode-picker')?.classList.add('hidden');
+    document.getElementById('fw-progress-card')?.classList.remove('hidden');
+    document.getElementById('fw-card-container')?.classList.remove('hidden');
+    document.getElementById('fw-summary-container')?.classList.add('hidden');
+    document.getElementById('fw-switch-mode-btn')?.classList.remove('hidden');
+    document.getElementById('fw-start-btn')?.classList.remove('hidden');
+
+    const pillEl = document.getElementById('fw-active-mode-pill');
+    if (pillEl) {
+        pillEl.textContent = isEnToVi ? 'Điền nghĩa' : 'Điền từ';
+        pillEl.className = isEnToVi
+            ? 'px-2 py-0.5 rounded-md bg-brand-50 text-brand-700 text-[11px] font-bold'
+            : 'px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[11px] font-bold';
+    }
+
+    resetReviewTimerUI('fw-timer');
+    renderFillWordQuestion();
+
+    runReviewCountdownIntro({
+        modeLabel: `${modeName}${isRetryWrong ? ' · Ôn từ sai' : ''} · ${fwState.queue.length} từ`,
+        topicTitle,
+        onComplete: () => {
+            if (currentView !== 'fill') return;
+            fwState.started = true;
+            startReviewTimer('fw-timer');
+            renderFillWordQuestion();
+            if (isEnToVi && fwState.queue[0]) {
+                speakWord(fwState.queue[0]);
+            }
+        }
+    });
+}
+
 function renderFillWordQuestion() {
+    clearFillAutoNextTimer();
     const total = fwState.queue.length;
+    const isEnToVi = fwState.mode === 'en-to-vi';
     document.getElementById('fw-total-num').textContent = total;
     document.getElementById('fw-score-num').textContent = fwState.score;
 
@@ -3112,16 +3079,28 @@ function renderFillWordQuestion() {
     const nextBtn = document.getElementById('fw-next-btn');
     const fb = document.getElementById('fw-feedback');
     const posBadge = document.getElementById('fw-pos-badge');
+    const promptBadge = document.getElementById('fw-prompt-badge');
+    const speakBtn = document.getElementById('fw-speak-btn');
+    const phoneticEl = document.getElementById('fw-phonetic-display');
 
     fb.classList.add('hidden');
     nextBtn.classList.add('hidden');
 
+    if (promptBadge) {
+        promptBadge.textContent = isEnToVi ? 'Từ tiếng Anh → Điền nghĩa tiếng Việt' : 'Nghĩa tiếng Việt → Điền từ tiếng Anh';
+        promptBadge.className = isEnToVi
+            ? 'inline-block px-3 py-1 rounded-full bg-brand-50 text-brand-700 text-xs font-bold uppercase tracking-wider mb-3'
+            : 'inline-block px-3 py-1 rounded-full bg-amber-50 text-amber-700 text-xs font-bold uppercase tracking-wider mb-3';
+    }
+
     if (!fwState.started) {
         document.getElementById('fw-current-num').textContent = 0;
         document.getElementById('fw-progress-bar').style.width = '0%';
-        document.getElementById('fw-meaning-display').textContent = 'Bấm "Bắt đầu" để xuất hiện nghĩa';
-        document.getElementById('fw-pattern-hint').textContent = 'Gợi ý chữ cái sẽ hiển thị khi bắt đầu';
+        document.getElementById('fw-meaning-display').textContent = 'Đang chuẩn bị...';
+        document.getElementById('fw-pattern-hint').textContent = '';
         if (posBadge) posBadge.classList.add('hidden');
+        if (speakBtn) speakBtn.classList.add('hidden');
+        if (phoneticEl) phoneticEl.classList.add('hidden');
         input.value = '';
         input.disabled = true;
         hintBtn.disabled = true;
@@ -3131,45 +3110,71 @@ function renderFillWordQuestion() {
     }
 
     const word = fwState.queue[fwState.currentIndex];
+    const targetAnswer = isEnToVi ? word.vi : word.en;
+
     document.getElementById('fw-current-num').textContent = fwState.currentIndex + 1;
     document.getElementById('fw-progress-bar').style.width = `${Math.round((fwState.currentIndex / total) * 100)}%`;
-    document.getElementById('fw-meaning-display').textContent = word.vi;
+    document.getElementById('fw-meaning-display').textContent = isEnToVi ? word.en : word.vi;
+
+    if (speakBtn) speakBtn.classList.toggle('hidden', !isEnToVi);
+    if (phoneticEl) {
+        phoneticEl.textContent = isEnToVi ? (word.phonetic || '') : '';
+        phoneticEl.classList.toggle('hidden', !(isEnToVi && word.phonetic));
+    }
     if (posBadge) {
         posBadge.textContent = word.pos || '';
         posBadge.classList.toggle('hidden', !word.pos);
     }
-    updateFillPatternHint(word.en, 0);
+
+    updateFillPatternHint(targetAnswer, 0, isEnToVi);
 
     input.value = '';
     input.disabled = false;
-    input.className = 'w-full px-4 py-3.5 rounded-2xl border-2 border-slate-200 focus:border-amber-500 focus:ring-4 focus:ring-amber-500/15 outline-none text-base font-medium text-center transition-all';
-    input.placeholder = 'Điền từ tiếng Anh tương ứng...';
+    input.className = isEnToVi
+        ? 'w-full px-4 py-3.5 rounded-2xl border-2 border-slate-200 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 outline-none text-base font-medium text-center transition-all'
+        : 'w-full px-4 py-3.5 rounded-2xl border-2 border-slate-200 focus:border-amber-500 focus:ring-4 focus:ring-amber-500/15 outline-none text-base font-medium text-center transition-all';
+    input.placeholder = isEnToVi ? 'Điền nghĩa tiếng Việt tương ứng...' : 'Điền từ tiếng Anh tương ứng...';
     input.focus();
 
     hintBtn.disabled = false;
     hintBtn.classList.remove('hidden');
     submitBtn.disabled = false;
     submitBtn.classList.remove('hidden');
+    submitBtn.textContent = isEnToVi ? 'Kiểm tra nghĩa' : 'Kiểm tra từ';
+    submitBtn.className = isEnToVi
+        ? 'flex-1 py-3 bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white font-semibold rounded-xl shadow-md shadow-brand-600/20 transition-all'
+        : 'flex-1 py-3 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-semibold rounded-xl shadow-md shadow-amber-600/20 transition-all';
+
     fwState.answered = false;
     fwState.revealedCount = 0;
 }
 
-function updateFillPatternHint(enWord, revealCount) {
-    const chars = String(enWord || '').split('');
+window.speakFillPrompt = function() {
+    const word = fwState.queue[fwState.currentIndex];
+    if (word) speakWord(word);
+};
+
+function updateFillPatternHint(targetText, revealCount, isMeaning = false) {
+    const firstVariant = String(targetText || '').split(/[,;/]/)[0].trim() || String(targetText || '');
+    const chars = firstVariant.split('');
     const pattern = chars.map((ch, idx) => {
         if (ch === ' ') return '  ';
         if (idx < revealCount) return ch;
         return '_';
     }).join(' ');
-    document.getElementById('fw-pattern-hint').textContent = `Khung từ (${chars.length} ký tự): ${pattern}`;
+    const prefix = isMeaning ? 'Gợi ý nghĩa' : 'Khung từ';
+    document.getElementById('fw-pattern-hint').textContent = `${prefix} (${chars.length} ký tự): ${pattern}`;
 }
 
 window.revealFillLetterHint = function() {
     if (!fwState.started || fwState.answered) return;
     const word = fwState.queue[fwState.currentIndex];
     if (!word) return;
-    fwState.revealedCount = Math.min(fwState.revealedCount + 1, Math.max(1, word.en.length - 1));
-    updateFillPatternHint(word.en, fwState.revealedCount);
+    const isEnToVi = fwState.mode === 'en-to-vi';
+    const targetText = isEnToVi ? word.vi : word.en;
+    const firstVariant = String(targetText || '').split(/[,;/]/)[0].trim() || String(targetText || '');
+    fwState.revealedCount = Math.min(fwState.revealedCount + 1, Math.max(1, firstVariant.length - 1));
+    updateFillPatternHint(targetText, fwState.revealedCount, isEnToVi);
     document.getElementById('fw-word-input').focus();
 };
 
@@ -3182,8 +3187,11 @@ window.handleFillWordSubmit = function(e) {
     if (!userAns) return;
 
     const word = fwState.queue[fwState.currentIndex];
-    const validAnswers = String(word.en || '').split(/[,;/]/).map(s => normalizeAnswer(s)).filter(Boolean);
-    validAnswers.push(normalizeAnswer(word.en));
+    const isEnToVi = fwState.mode === 'en-to-vi';
+    const expectedRaw = isEnToVi ? word.vi : word.en;
+
+    const validAnswers = String(expectedRaw || '').split(/[,;/]/).map(s => normalizeAnswer(s)).filter(Boolean);
+    validAnswers.push(normalizeAnswer(expectedRaw));
 
     const isCorrect = validAnswers.includes(userAns);
     fwState.answered = true;
@@ -3194,39 +3202,75 @@ window.handleFillWordSubmit = function(e) {
 
     if (isCorrect) {
         fwState.score++;
+        playSfx('correct');
         document.getElementById('fw-score-num').textContent = fwState.score;
         input.classList.add('border-emerald-500', 'bg-emerald-50/50', 'text-emerald-800');
         fb.className = 'p-4 rounded-2xl text-sm font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
-        fb.innerHTML = `<i class="fa-solid fa-circle-check mr-2"></i>Chính xác! Từ tiếng Anh là: <b>${escapeHtml(word.en)}</b> ${word.phonetic ? `<span class="font-mono text-xs ml-1">${escapeHtml(word.phonetic)}</span>` : ''}`;
-        speakWord(word);
+        fb.innerHTML = isEnToVi
+            ? `<i class="fa-solid fa-circle-check mr-2"></i>Chính xác! Nghĩa tiếng Việt là: <b>${escapeHtml(word.vi)}</b>`
+            : `<i class="fa-solid fa-circle-check mr-2"></i>Chính xác! Từ tiếng Anh là: <b>${escapeHtml(word.en)}</b> ${word.phonetic ? `<span class="font-mono text-xs ml-1">${escapeHtml(word.phonetic)}</span>` : ''}`;
+        if (!isEnToVi) setTimeout(() => speakWord(word), 200);
     } else {
+        playSfx('wrong');
         fwState.wrongWords.push(word);
         input.classList.add('border-rose-500', 'bg-rose-50/50', 'text-rose-800');
         fb.className = 'p-4 rounded-2xl text-sm font-medium bg-rose-50 text-rose-700 border border-rose-200';
-        fb.innerHTML = `<div class="font-bold"><i class="fa-solid fa-circle-xmark mr-1.5"></i>Chưa đúng!</div><div class="mt-1">Đáp án đúng: <b class="text-slate-900">${escapeHtml(word.en)}</b> ${word.phonetic ? `<span class="font-mono text-xs text-slate-500">(${escapeHtml(word.phonetic)})</span>` : ''}</div>`;
+        fb.innerHTML = isEnToVi
+            ? `<div class="font-bold"><i class="fa-solid fa-circle-xmark mr-1.5"></i>Chưa đúng!</div><div class="mt-1">Nghĩa chuẩn: <b class="text-slate-900">${escapeHtml(word.vi)}</b></div>`
+            : `<div class="font-bold"><i class="fa-solid fa-circle-xmark mr-1.5"></i>Chưa đúng!</div><div class="mt-1">Đáp án đúng: <b class="text-slate-900">${escapeHtml(word.en)}</b> ${word.phonetic ? `<span class="font-mono text-xs text-slate-500">(${escapeHtml(word.phonetic)})</span>` : ''}</div>`;
     }
 
     document.getElementById('fw-hint-btn').classList.add('hidden');
     document.getElementById('fw-submit-btn').classList.add('hidden');
     const nextBtn = document.getElementById('fw-next-btn');
     nextBtn.classList.remove('hidden');
-    nextBtn.innerHTML = fwState.currentIndex < fwState.queue.length - 1
-        ? 'Câu tiếp theo <i class="fa-solid fa-arrow-right ml-1.5"></i>'
-        : 'Xem kết quả <i class="fa-solid fa-flag-checkered ml-1.5"></i>';
     nextBtn.focus();
+    scheduleFillAutoNext();
 };
 
 window.nextFillWordQuestion = function() {
+    clearFillAutoNextTimer();
     if (fwState.currentIndex < fwState.queue.length - 1) {
         fwState.currentIndex++;
         renderFillWordQuestion();
+        if (fwState.mode === 'en-to-vi' && fwState.queue[fwState.currentIndex]) {
+            speakWord(fwState.queue[fwState.currentIndex]);
+        }
     } else {
+        const durationSec = stopReviewTimer();
+        const isEnToVi = fwState.mode === 'en-to-vi';
+        const modeKey = isEnToVi ? 'fill-meaning' : 'fill';
+        const modeLabel = isEnToVi ? 'Điền nghĩa' : 'Điền từ';
+
         document.getElementById('fw-progress-bar').style.width = '100%';
         document.getElementById('fw-card-container').classList.add('hidden');
         document.getElementById('fw-summary-container').classList.remove('hidden');
         const total = fwState.queue.length;
-        recordReviewHistory('Điền từ', fwState.score, total, fwState.wrongWords);
-        document.getElementById('fw-summary-msg').textContent = `Bạn đã điền đúng ${fwState.score}/${total} từ tiếng Anh!`;
+        const acc = total > 0 ? Math.round((fwState.score / total) * 100) : 0;
+        const points = computeReviewPoints(fwState.score, total, durationSec);
+        playSfx('victory', acc >= 80 ? 'high' : 'normal');
+
+        recordReviewHistory(modeLabel, fwState.score, total, fwState.wrongWords, {
+            durationSec,
+            points,
+            modeKey,
+            isFullRun: fwState.isFullRun !== false
+        }).then((savedEntry) => {
+            renderInlineTopicLeaderboard('fw-leaderboard-box', currentTopicId, modeKey, savedEntry);
+        });
+
+        const titleEl = document.getElementById('fw-summary-title');
+        if (titleEl) titleEl.textContent = isEnToVi ? 'Hoàn thành phần điền nghĩa!' : 'Hoàn thành phần điền từ!';
+        document.getElementById('fw-summary-msg').textContent = isEnToVi
+            ? `Bạn đã điền đúng nghĩa cho ${fwState.score}/${total} từ vựng!`
+            : `Bạn đã điền đúng ${fwState.score}/${total} từ tiếng Anh!`;
+
+        const accEl = document.getElementById('fw-sum-acc');
+        const timeEl = document.getElementById('fw-sum-time');
+        const ptsEl = document.getElementById('fw-sum-points');
+        if (accEl) accEl.textContent = acc + '%';
+        if (timeEl) timeEl.textContent = formatDurationShort(durationSec);
+        if (ptsEl) ptsEl.textContent = points.toLocaleString('vi-VN') + ' đ';
 
         const wrongSec = document.getElementById('fw-wrong-section');
         const retryBtn = document.getElementById('fw-retry-wrong-btn');
@@ -3254,7 +3298,7 @@ window.nextFillWordQuestion = function() {
 
 window.retryWrongFillWords = function() {
     if (fwState.wrongWords.length > 0) {
-        startFillWordMode(currentTopicId, [...fwState.wrongWords]);
+        startFillWordMode(currentTopicId, [...fwState.wrongWords], fwState.mode);
     }
 };
 
@@ -6021,6 +6065,10 @@ function getCleanEditorHtml() {
     if (!editor) return '';
     const clone = editor.cloneNode(true);
     clone.querySelectorAll('.rule-ex-del-btn').forEach(btn => btn.remove());
+    clone.querySelectorAll('.re-active-cell, .re-active-table, .re-warn-ph').forEach(el => {
+        el.classList.remove('re-active-cell', 're-active-table', 're-warn-ph');
+        if (!el.getAttribute('class')?.trim()) el.removeAttribute('class');
+    });
     return clone.innerHTML;
 }
 
@@ -6056,6 +6104,19 @@ function hydrateEditorInteractiveControls() {
             delBtn.setAttribute('title', 'Xóa thẻ nghe 3 dòng này');
             delBtn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
             card.appendChild(delBtn);
+        }
+    });
+
+    // 3. Chuẩn hóa mọi .rule-warn-item cũ sang cấu trúc flex có icon không chỉnh sửa được
+    editor.querySelectorAll('.rule-warn-item').forEach(box => {
+        if (!box.querySelector('.rule-warn-body')) {
+            const firstIcon = box.querySelector(':scope > i.fa-triangle-exclamation');
+            if (firstIcon) firstIcon.remove();
+            const inner = box.innerHTML.trim();
+            box.innerHTML = `<span class="rule-warn-icon" contenteditable="false"><i class="fa-solid fa-triangle-exclamation"></i></span><div class="rule-warn-body">${inner}</div>`;
+        } else {
+            const iconWrap = box.querySelector(':scope > .rule-warn-icon');
+            if (iconWrap) iconWrap.setAttribute('contenteditable', 'false');
         }
     });
 }
@@ -6120,7 +6181,7 @@ function convertLegacyPointsToHtml(rule, forceFromPoints = false) {
                 out += '<ul>' + normalBullets.map(b => `<li>${formatCleanDetailLine(b)}</li>`).join('') + '</ul>';
             }
             warnBullets.forEach(wb => {
-                out += `<div class="rule-warn-item"><i class="fa-solid fa-triangle-exclamation text-rose-500 mr-1.5"></i>${formatCleanDetailLine(wb)}</div>`;
+                out += `<div class="rule-warn-item"><span class="rule-warn-icon" contenteditable="false"><i class="fa-solid fa-triangle-exclamation"></i></span><div class="rule-warn-body">${formatCleanDetailLine(wb)}</div></div>`;
             });
             out += '</div>';
         }
@@ -6250,6 +6311,8 @@ window.setRuleEditorLayout = function(mode) {
 };
 
 window.closeRuleEditorPage = function() {
+    closeAllEditorPopovers();
+    updateActiveTableContext(null);
     navigateTo('rules');
 };
 
@@ -6307,6 +6370,10 @@ window.openRuleEditorModal = function(ruleId = null) {
         resetBtn.classList.toggle('inline-flex', isBuiltIn);
     }
 
+    initRuleEditorEnhancedTools();
+    closeAllEditorPopovers();
+    switchRuleRibbonTab('home');
+    updateActiveTableContext(null);
     renderRuleEditorQuizList();
     navigateTo('rule-editor');
     setRuleEditorLayout(window.innerWidth >= 1280 ? 'split' : 'editor');
@@ -6768,23 +6835,867 @@ window.toggleRuleSoftBox = function() {
     showToast('Đã tạo khung mờ mới! Bấm Enter để xuống dòng dấu tích xanh.', 'success');
 };
 
-window.insertRuleCalloutBox = function() {
+window.toggleRuleWarnBox = function() {
     const editor = document.getElementById('re-rich-editor');
     if (!editor) return;
-    const selText = window.getSelection()?.toString()?.trim();
-    const inner = selText ? escapeHtml(selText) : '<b>Lưu ý:</b> Nhập nội dung quan trọng tại đây...';
+
+    restoreEditorSelection();
+    const sel = window.getSelection();
+    let range = null;
+    if (sel && sel.rangeCount > 0 && editor.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+        range = sel.getRangeAt(0);
+    }
+
+    // 1. Nếu con trỏ đang nằm bên trong 1 Khung cảnh báo có sẵn -> gỡ khung (giữ nguyên chữ)
+    if (range) {
+        const startEl = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
+        const existingWarn = startEl?.closest?.('.rule-warn-item');
+        if (existingWarn && editor.contains(existingWarn)) {
+            const bodyEl = existingWarn.querySelector('.rule-warn-body');
+            const p = document.createElement('p');
+            p.innerHTML = bodyEl ? bodyEl.innerHTML : existingWarn.innerHTML;
+            existingWarn.replaceWith(p);
+
+            const newRange = document.createRange();
+            newRange.selectNodeContents(p);
+            newRange.collapse(false);
+            sel.removeAllRanges();
+            sel.addRange(newRange);
+
+            markRuleBodyDirtyIfChanged();
+            updateRuleEditorPreview();
+            showToast('Đã gỡ khung cảnh báo (giữ nguyên nội dung).', 'info');
+            return;
+        }
+    }
+
+    // 2. Tạo Khung cảnh báo chuẩn mẫu (nền hồng nhạt, viền đỏ mảnh bo góc, icon tam giác cảnh báo)
+    const warnBox = document.createElement('div');
+    warnBox.className = 'rule-warn-item';
+
+    const iconWrap = document.createElement('span');
+    iconWrap.className = 'rule-warn-icon';
+    iconWrap.setAttribute('contenteditable', 'false');
+    iconWrap.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
+
+    const bodyDiv = document.createElement('div');
+    bodyDiv.className = 'rule-warn-body';
+
+    let hasSelectionText = false;
+    let placeholderSpan = null;
+
+    if (range && !range.collapsed) {
+        const selectedPlain = sel.toString().trim();
+        if (selectedPlain) {
+            hasSelectionText = true;
+            const frag = range.cloneContents();
+            const temp = document.createElement('div');
+            temp.appendChild(frag);
+            const hasRichTags = Boolean(temp.querySelector('b, strong, i, em, u, span, font, mark, a'));
+            bodyDiv.innerHTML = hasRichTags ? temp.innerHTML : formatCleanDetailLine(selectedPlain);
+            range.deleteContents();
+        }
+    }
+
+    if (!hasSelectionText) {
+        bodyDiv.innerHTML = '<span class="font-bold text-slate-900">LƯU Ý QUAN TRỌNG:</span> <span class="re-warn-ph">Nhập nội dung cảnh báo tại đây...</span>';
+        placeholderSpan = bodyDiv.querySelector('.re-warn-ph');
+    }
+
+    warnBox.appendChild(iconWrap);
+    warnBox.appendChild(bodyDiv);
+
+    // 3. Chèn vào đúng vị trí: nếu đang ở trong Khung mờ (.rule-soft-box) thì đặt gọn bên trong Khung mờ
+    const afterP = document.createElement('p');
+    afterP.innerHTML = '<br>';
+
+    if (range && editor.contains(range.commonAncestorContainer)) {
+        const startEl = range.commonAncestorContainer.nodeType === 3
+            ? range.commonAncestorContainer.parentElement
+            : range.commonAncestorContainer;
+        const softBox = startEl?.closest?.('.rule-soft-box');
+
+        if (softBox && editor.contains(softBox)) {
+            softBox.appendChild(warnBox);
+        } else {
+            let anchorBlock = startEl;
+            while (anchorBlock && anchorBlock.parentElement && anchorBlock.parentElement !== editor) {
+                anchorBlock = anchorBlock.parentElement;
+            }
+            if (anchorBlock && anchorBlock.parentElement === editor) {
+                anchorBlock.after(warnBox, afterP);
+                if (!anchorBlock.textContent.trim() && !anchorBlock.querySelector('table, .rule-example-card, .rule-warn-item, button, img')) {
+                    anchorBlock.remove();
+                }
+            } else {
+                editor.appendChild(warnBox);
+                editor.appendChild(afterP);
+            }
+        }
+    } else {
+        editor.appendChild(warnBox);
+        editor.appendChild(afterP);
+    }
+
+    // 4. Tự động chọn chữ mẫu để gõ đè ngay
     editor.focus();
-    document.execCommand('insertHTML', false, `<div class="rule-callout-box">${inner}</div><p><br></p>`);
+    const newRange = document.createRange();
+    if (placeholderSpan) {
+        newRange.selectNodeContents(placeholderSpan);
+    } else {
+        newRange.selectNodeContents(bodyDiv);
+        newRange.collapse(false);
+    }
+    sel.removeAllRanges();
+    sel.addRange(newRange);
+
+    markRuleBodyDirtyIfChanged();
+    updateRuleEditorPreview();
+    showToast(
+        hasSelectionText
+            ? 'Đã bọc nội dung vào Khung cảnh báo! (Bấm lại nút để gỡ)'
+            : 'Đã tạo Khung cảnh báo mới! (Bấm lại nút khi chuột trong khung để gỡ)',
+        'success'
+    );
+};
+
+// ============================================================
+// WORD-STYLE RIBBON & ADJACENT-COLUMN RESIZABLE TABLE ENGINE
+// ============================================================
+const RE_TEXT_COLORS = [
+    '#0f172a', '#334155', '#64748b', '#94a3b8', '#dc2626', '#991b1b', '#ea580c', '#d97706',
+    '#ca8a04', '#65a30d', '#16a34a', '#059669', '#0d9488', '#0284c7', '#2563eb', '#1d4ed8',
+    '#4f46e5', '#7c3aed', '#9333ea', '#c026d3', '#db2777', '#e11d48', '#78350f', '#ffffff'
+];
+
+const RE_HILITE_COLORS = [
+    '#fef08a', '#fde047', '#fed7aa', '#fecaca', '#fbcfe8', '#e9d5ff', '#ddd6fe', '#c7d2fe',
+    '#bfdbfe', '#bae6fd', '#a5f3fc', '#99f6e4', '#bbf7d0', '#d9f99d', '#e2e8f0', '#f1f5f9'
+];
+
+const RE_CELL_BG_COLORS = [
+    '#ffffff', '#f8fafc', '#f1f5f9', '#e2e8f0', '#eff6ff', '#dbeafe', '#ecfdf5', '#d1fae5',
+    '#fffbeb', '#fef3c7', '#fff1f2', '#ffe4e6', '#f5f3ff', '#ede9fe', '#ecfeff', '#fce7f3'
+];
+
+const RE_SYMBOLS_BASIC = ['→', '←', '↔', '≠', '≈', '•', '✓', '✗', '★', '⚠️', '💡', '📌', '👉', '«', '»', '—'];
+const RE_SYMBOLS_IPA = ['ˈ', 'ˌ', 'ː', '/ɪ/', '/iː/', '/e/', '/æ/', '/ə/', '/ɜː/', '/ʌ/', '/ɑː/', '/ɒ/', '/ɔː/', '/ʊ/', '/uː/', '/ʃ/', '/ʒ/', '/tʃ/', '/dʒ/', '/θ/', '/ð/', '/ŋ/'];
+
+let activeRuleRibbonTab = 'home';
+let isRuleRibbonCollapsed = false;
+let savedEditorRange = null;
+let activeEditorCell = null;
+let activeEditorRow = null;
+let activeEditorTable = null;
+let ruleEditorToolsInitialized = false;
+
+window.switchRuleRibbonTab = function(tabName = 'home') {
+    activeRuleRibbonTab = tabName;
+    closeAllEditorPopovers();
+
+    // Nếu đang thu gọn thanh công cụ thì tự mở lại khi người dùng bấm chọn tab
+    if (isRuleRibbonCollapsed) {
+        isRuleRibbonCollapsed = false;
+        const body = document.getElementById('re-ribbon-body');
+        const btn = document.getElementById('re-ribbon-collapse-btn');
+        if (body) body.classList.remove('hidden');
+        if (btn) btn.innerHTML = '<i class="fa-solid fa-chevron-up text-[10px]"></i><span class="hidden sm:inline">Thu gọn</span>';
+    }
+
+    ['home', 'insert', 'table'].forEach(t => {
+        const tabBtn = document.getElementById('re-rtab-' + t);
+        const panel = document.getElementById('re-rpanel-' + t);
+        if (tabBtn) tabBtn.classList.toggle('is-active', t === tabName);
+        if (panel) {
+            const isShow = t === tabName;
+            panel.classList.toggle('hidden', !isShow);
+            if (t !== 'table') panel.classList.toggle('flex', isShow);
+        }
+    });
+
+    const tableHintPill = document.getElementById('re-table-active-hint');
+    if (tableHintPill) {
+        tableHintPill.classList.toggle('hidden', !activeEditorTable || tabName === 'table');
+    }
+
+    requestAnimationFrame(syncRuleEditorStickyOffset);
+};
+
+window.toggleRuleRibbonCollapse = function() {
+    isRuleRibbonCollapsed = !isRuleRibbonCollapsed;
+    const body = document.getElementById('re-ribbon-body');
+    const btn = document.getElementById('re-ribbon-collapse-btn');
+    if (body) body.classList.toggle('hidden', isRuleRibbonCollapsed);
+    if (btn) {
+        btn.innerHTML = isRuleRibbonCollapsed
+            ? '<i class="fa-solid fa-chevron-down text-[10px]"></i><span class="hidden sm:inline">Mở rộng</span>'
+            : '<i class="fa-solid fa-chevron-up text-[10px]"></i><span class="hidden sm:inline">Thu gọn</span>';
+    }
+    closeAllEditorPopovers();
+    requestAnimationFrame(syncRuleEditorStickyOffset);
+};
+
+function saveCurrentEditorSelection() {
+    const editor = document.getElementById('re-rich-editor');
+    const sel = window.getSelection();
+    if (!editor || !sel || sel.rangeCount === 0) return;
+    const range = sel.getRangeAt(0);
+    if (editor.contains(range.commonAncestorContainer)) {
+        savedEditorRange = range.cloneRange();
+    }
+}
+
+function restoreEditorSelection() {
+    const editor = document.getElementById('re-rich-editor');
+    if (!editor) return false;
+    editor.focus();
+    if (savedEditorRange && editor.contains(savedEditorRange.commonAncestorContainer)) {
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(savedEditorRange);
+        return true;
+    }
+    return false;
+}
+
+window.closeAllEditorPopovers = function() {
+    document.querySelectorAll('.re-popover').forEach(p => p.classList.add('hidden'));
+};
+
+window.toggleEditorPopover = function(popId) {
+    saveCurrentEditorSelection();
+    const target = document.getElementById(popId);
+    if (!target) return;
+    const willOpen = target.classList.contains('hidden');
+    closeAllEditorPopovers();
+    if (willOpen) target.classList.remove('hidden');
+};
+
+function populateRuleEditorPalettes() {
+    const foreGrid = document.getElementById('re-forecolor-grid');
+    if (foreGrid && !foreGrid.childElementCount) {
+        foreGrid.innerHTML = RE_TEXT_COLORS.map(c =>
+            `<button type="button" onmousedown="event.preventDefault(); applyRuleTextColor('${c}')" class="re-color-swatch" style="background-color:${c}" title="${c}"></button>`
+        ).join('');
+    }
+    const hiliteGrid = document.getElementById('re-hilite-grid');
+    if (hiliteGrid && !hiliteGrid.childElementCount) {
+        hiliteGrid.innerHTML = RE_HILITE_COLORS.map(c =>
+            `<button type="button" onmousedown="event.preventDefault(); applyRuleHighlightColor('${c}')" class="re-color-swatch" style="background-color:${c}" title="${c}"></button>`
+        ).join('');
+    }
+    const cellBgGrid = document.getElementById('re-cellbg-grid');
+    if (cellBgGrid && !cellBgGrid.childElementCount) {
+        cellBgGrid.innerHTML = RE_CELL_BG_COLORS.map(c =>
+            `<button type="button" onmousedown="event.preventDefault(); applyRuleCellBg('${c}')" class="re-color-swatch" style="background-color:${c}" title="${c}"></button>`
+        ).join('');
+    }
+    const symBasic = document.getElementById('re-symbol-basic');
+    if (symBasic && !symBasic.childElementCount) {
+        symBasic.innerHTML = RE_SYMBOLS_BASIC.map(s =>
+            `<button type="button" onmousedown="event.preventDefault(); insertRuleSymbol('${escapeJs(s)}')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-brand-100 text-slate-800 text-xs font-bold">${escapeHtml(s)}</button>`
+        ).join('');
+    }
+    const symIpa = document.getElementById('re-symbol-ipa');
+    if (symIpa && !symIpa.childElementCount) {
+        symIpa.innerHTML = RE_SYMBOLS_IPA.map(s =>
+            `<button type="button" onmousedown="event.preventDefault(); insertRuleSymbol('${escapeJs(s)}')" class="px-1.5 py-1 rounded-lg bg-brand-50 hover:bg-brand-600 text-brand-700 hover:text-white text-xs font-mono font-bold">${escapeHtml(s)}</button>`
+        ).join('');
+    }
+
+    // Visual Table Grid Picker (8 cột × 6 dòng giống MS Word)
+    const tblGrid = document.getElementById('re-tbl-picker-grid');
+    if (tblGrid && !tblGrid.childElementCount) {
+        const maxRows = 6;
+        const maxCols = 8;
+        let cellsHtml = '';
+        for (let r = 1; r <= maxRows; r++) {
+            for (let c = 1; c <= maxCols; c++) {
+                cellsHtml += `<div class="re-tbl-picker-cell" data-r="${r}" data-c="${c}"></div>`;
+            }
+        }
+        tblGrid.innerHTML = cellsHtml;
+
+        const updateHover = (hr, hc) => {
+            const lbl = document.getElementById('re-tbl-picker-label');
+            if (lbl) lbl.textContent = (hr && hc) ? `${hr} dòng × ${hc} cột` : 'Chọn kích thước';
+            tblGrid.querySelectorAll('.re-tbl-picker-cell').forEach(el => {
+                const er = Number(el.dataset.r);
+                const ec = Number(el.dataset.c);
+                el.classList.toggle('is-hover', er <= hr && ec <= hc);
+            });
+        };
+
+        tblGrid.addEventListener('mouseover', (e) => {
+            const cell = e.target.closest('.re-tbl-picker-cell');
+            if (!cell) return;
+            updateHover(Number(cell.dataset.r), Number(cell.dataset.c));
+        });
+        tblGrid.addEventListener('mouseleave', () => updateHover(0, 0));
+        tblGrid.addEventListener('mousedown', (e) => {
+            const cell = e.target.closest('.re-tbl-picker-cell');
+            if (!cell) return;
+            e.preventDefault();
+            const r = Number(cell.dataset.r);
+            const c = Number(cell.dataset.c);
+            closeAllEditorPopovers();
+            insertRuleTableWithSize(r, c);
+        });
+    }
+}
+
+window.applyRuleTextColor = function(color) {
+    restoreEditorSelection();
+    document.execCommand('foreColor', false, color);
+    const ind = document.getElementById('re-forecolor-indicator');
+    if (ind) ind.style.backgroundColor = color;
+    closeAllEditorPopovers();
     markRuleBodyDirtyIfChanged();
     updateRuleEditorPreview();
 };
 
-window.promptInsertRuleTable = function() {
-    const rows = parseInt(prompt('Nhập số dòng (bao gồm dòng tiêu đề):', '3'), 10);
-    const cols = parseInt(prompt('Nhập số cột:', '3'), 10);
-    if (!rows || !cols || rows < 1 || cols < 1 || rows > 25 || cols > 10) return;
+window.applyRuleHighlightColor = function(color) {
+    restoreEditorSelection();
+    const ok = document.execCommand('hiliteColor', false, color);
+    if (!ok) document.execCommand('backColor', false, color);
+    const ind = document.getElementById('re-hilite-indicator');
+    if (ind) ind.style.backgroundColor = color === 'transparent' ? '#ffffff' : color;
+    closeAllEditorPopovers();
+    markRuleBodyDirtyIfChanged();
+    updateRuleEditorPreview();
+};
 
-    let tblHtml = '<table><thead><tr>';
+window.applyRuleFontFamily = function(fontVal) {
+    if (!fontVal) return;
+    restoreEditorSelection();
+    document.execCommand('fontName', false, fontVal);
+    markRuleBodyDirtyIfChanged();
+    updateRuleEditorPreview();
+};
+
+window.applyRuleFontSizePx = function(pxVal) {
+    if (!pxVal) return;
+    restoreEditorSelection();
+    const editor = document.getElementById('re-rich-editor');
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed) {
+        showToast('Hãy tô đen đoạn chữ cần đổi cỡ trước!', 'info');
+        return;
+    }
+    document.execCommand('fontSize', false, '7');
+    editor.querySelectorAll('font[size="7"]').forEach(f => {
+        const span = document.createElement('span');
+        span.style.fontSize = pxVal;
+        span.innerHTML = f.innerHTML;
+        f.replaceWith(span);
+    });
+    markRuleBodyDirtyIfChanged();
+    updateRuleEditorPreview();
+};
+
+window.applyRuleLineHeight = function(lhVal) {
+    if (!lhVal) return;
+    restoreEditorSelection();
+    const editor = document.getElementById('re-rich-editor');
+    const sel = window.getSelection();
+    if (!sel || !sel.anchorNode) return;
+    const el = sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode;
+    const block = el?.closest('p, div, li, td, th, h3, h4, blockquote');
+    if (block && block !== editor && editor.contains(block)) {
+        block.style.lineHeight = lhVal;
+    } else if (editor) {
+        editor.style.lineHeight = lhVal;
+    }
+    markRuleBodyDirtyIfChanged();
+    updateRuleEditorPreview();
+};
+
+window.insertRuleSymbol = function(sym) {
+    restoreEditorSelection();
+    document.execCommand('insertText', false, sym);
+    closeAllEditorPopovers();
+    markRuleBodyDirtyIfChanged();
+    updateRuleEditorPreview();
+};
+
+window.insertRuleBadge = function(colorKey = 'blue') {
+    restoreEditorSelection();
+    const sel = window.getSelection();
+    const selectedText = sel?.toString()?.trim() || 'Từ khóa';
+    const html = `<span class="rule-badge rule-badge-${colorKey}">${escapeHtml(selectedText)}</span>&nbsp;`;
+    document.execCommand('insertHTML', false, html);
+    closeAllEditorPopovers();
+    markRuleBodyDirtyIfChanged();
+    updateRuleEditorPreview();
+};
+
+window.insertRuleCalloutBox = function(variant = 'info') {
+    restoreEditorSelection();
+    const selText = window.getSelection()?.toString()?.trim();
+    const defaults = {
+        info: '<b>Ghi chú:</b> Nhập nội dung cần nhấn mạnh tại đây...',
+        tip: '<b>💡 Mẹo nhớ nhanh:</b> Nhập mẹo học thuộc tại đây...',
+        warn: '<b>⚠️ Cảnh báo bẫy hay gặp:</b> Nhập ngoại lệ hoặc lỗi dễ sai tại đây...',
+        success: '<b>✓ Ví dụ chuẩn:</b> Nhập câu ví dụ mẫu tại đây...'
+    };
+    const cls = variant && variant !== 'info' ? `rule-callout-box is-${variant}` : 'rule-callout-box';
+    const inner = selText ? escapeHtml(selText) : (defaults[variant] || defaults.info);
+    document.execCommand('insertHTML', false, `<div class="${cls}">${inner}</div><p><br></p>`);
+    closeAllEditorPopovers();
+    markRuleBodyDirtyIfChanged();
+    updateRuleEditorPreview();
+};
+
+window.insertRuleHr = function() {
+    restoreEditorSelection();
+    document.execCommand('insertHTML', false, '<hr><p><br></p>');
+    markRuleBodyDirtyIfChanged();
+    updateRuleEditorPreview();
+};
+
+window.promptInsertRuleLink = function() {
+    saveCurrentEditorSelection();
+    const url = prompt('Nhập đường dẫn URL (VD: https://...):', 'https://');
+    if (!url || !url.trim() || url.trim() === 'https://') return;
+    restoreEditorSelection();
+    const selText = window.getSelection()?.toString()?.trim();
+    if (selText) {
+        document.execCommand('createLink', false, url.trim());
+    } else {
+        document.execCommand('insertHTML', false, `<a href="${escapeHtml(url.trim())}" target="_blank" rel="noopener">${escapeHtml(url.trim())}</a> `);
+    }
+    markRuleBodyDirtyIfChanged();
+    updateRuleEditorPreview();
+};
+
+window.triggerRuleImageUpload = function() {
+    saveCurrentEditorSelection();
+    const inp = document.getElementById('re-img-upload-input');
+    if (inp) {
+        inp.value = '';
+        inp.click();
+    }
+};
+
+window.handleRuleImageFileChange = function(event) {
+    const file = event.target?.files?.[0];
+    if (!file) return;
+    if (!file.type || !file.type.startsWith('image/')) {
+        showToast('Vui lòng chọn tệp ảnh hợp lệ!', 'error');
+        return;
+    }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+            const maxW = 900;
+            const scale = img.width > maxW ? maxW / img.width : 1;
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+            restoreEditorSelection();
+            document.execCommand('insertHTML', false, `<p><img src="${dataUrl}" alt="Minh họa" style="max-width:100%; width:${Math.min(canvas.width, 520)}px;"></p><p><br></p>`);
+            markRuleBodyDirtyIfChanged();
+            updateRuleEditorPreview();
+            showToast('Đã chèn hình ảnh vào bài!', 'success');
+        };
+        img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+};
+
+// ---------------- TABLE ENGINE: COLGROUP + ADJACENT SPLIT RESIZING ----------------
+function getTableVisualColCount(table) {
+    let maxCols = 0;
+    Array.from(table.rows).forEach(r => {
+        const sum = Array.from(r.cells).reduce((acc, c) => acc + (c.colSpan || 1), 0);
+        if (sum > maxCols) maxCols = sum;
+    });
+    return maxCols;
+}
+
+function getVisualColIndex(cell) {
+    let idx = 0;
+    const row = cell.parentElement;
+    for (const c of row.cells) {
+        if (c === cell) return idx;
+        idx += c.colSpan || 1;
+    }
+    return idx;
+}
+
+function getCellAtVisualCol(row, targetCol) {
+    let idx = 0;
+    for (const c of row.cells) {
+        const span = c.colSpan || 1;
+        if (targetCol >= idx && targetCol < idx + span) return c;
+        idx += span;
+    }
+    return null;
+}
+
+// Đảm bảo bảng luôn có <colgroup> theo % tổng = 100% để kéo cột 1 -> cột 2 tự thu hẹp mượt mà
+function ensureTableColgroup(table) {
+    if (!table) return [];
+    const colCount = getTableVisualColCount(table);
+    if (colCount <= 0) return [];
+
+    let cg = table.querySelector(':scope > colgroup');
+    let cols = cg ? Array.from(cg.querySelectorAll('col')) : [];
+
+    if (!cg || cols.length !== colCount || cols.some(c => !c.style.width || !c.style.width.endsWith('%'))) {
+        const tableRectW = Math.max(1, table.getBoundingClientRect().width);
+        const measuredPx = new Array(colCount).fill(0);
+
+        // Đo chiều rộng thực tế của từng cột từ các ô đơn (colSpan === 1)
+        Array.from(table.rows).forEach(r => {
+            let vCol = 0;
+            Array.from(r.cells).forEach(cell => {
+                const span = cell.colSpan || 1;
+                if (span === 1 && measuredPx[vCol] === 0) {
+                    measuredPx[vCol] = Math.max(36, cell.getBoundingClientRect().width);
+                }
+                vCol += span;
+            });
+        });
+
+        // Nếu cột nào chưa đo được thì chia phần còn lại
+        const knownSum = measuredPx.reduce((a, b) => a + b, 0);
+        const unknownCount = measuredPx.filter(v => v === 0).length;
+        const fallbackW = unknownCount > 0 ? Math.max(48, (tableRectW - knownSum) / unknownCount) : 0;
+        for (let i = 0; i < colCount; i++) {
+            if (measuredPx[i] === 0) measuredPx[i] = fallbackW;
+        }
+
+        const totalMeasured = measuredPx.reduce((a, b) => a + b, 0) || 1;
+        const pcts = measuredPx.map(w => (w / totalMeasured) * 100);
+
+        if (cg) cg.remove();
+        cg = document.createElement('colgroup');
+        cols = pcts.map(p => {
+            const col = document.createElement('col');
+            col.style.width = p.toFixed(2) + '%';
+            cg.appendChild(col);
+            return col;
+        });
+        table.prepend(cg);
+
+        // Xóa width inline cũ trên từng td/th để <colgroup> điều khiển chính xác 100%
+        table.querySelectorAll('td, th').forEach(cell => {
+            cell.style.width = '';
+        });
+    }
+
+    if (!table.style.width) table.style.width = '100%';
+    table.style.tableLayout = 'fixed';
+    return cols;
+}
+
+function getColPercent(colEl, fallbackCount) {
+    const v = parseFloat(colEl?.style?.width);
+    return (!isNaN(v) && v > 0) ? v : (100 / Math.max(1, fallbackCount));
+}
+
+function normalizeColgroupSum(cols) {
+    const total = cols.reduce((s, c) => s + (parseFloat(c.style.width) || 0), 0);
+    if (total <= 0) {
+        const eq = 100 / cols.length;
+        cols.forEach(c => { c.style.width = eq.toFixed(2) + '%'; });
+        return;
+    }
+    cols.forEach(c => {
+        const cur = parseFloat(c.style.width) || 0;
+        c.style.width = ((cur / total) * 100).toFixed(2) + '%';
+    });
+}
+
+// Chỉnh cột vCol theo % mới và tự động bù trừ vào cột kế bên (giống MS Word)
+function setAdjacentColumnPercent(table, vCol, targetPct) {
+    const cols = ensureTableColgroup(table);
+    if (cols.length < 2 || vCol < 0 || vCol >= cols.length) return;
+
+    // Ưu tiên bù trừ vào cột bên phải (vCol + 1); nếu đang chọn cột cuối thì bù trừ vào cột bên trái (vCol - 1)
+    const neighborIdx = (vCol < cols.length - 1) ? (vCol + 1) : (vCol - 1);
+    const curA = getColPercent(cols[vCol], cols.length);
+    const curB = getColPercent(cols[neighborIdx], cols.length);
+    const combined = curA + curB;
+
+    const tableW = Math.max(200, table.getBoundingClientRect().width);
+    const minPct = Math.min(combined / 2, Math.max(5, (44 / tableW) * 100));
+
+    const nextA = Math.max(minPct, Math.min(combined - minPct, targetPct));
+    const nextB = combined - nextA;
+
+    cols[vCol].style.width = nextA.toFixed(2) + '%';
+    cols[neighborIdx].style.width = nextB.toFixed(2) + '%';
+}
+
+function clearActiveTableHighlight() {
+    const editor = document.getElementById('re-rich-editor');
+    if (!editor) return;
+    editor.querySelectorAll('.re-active-cell').forEach(el => el.classList.remove('re-active-cell'));
+    editor.querySelectorAll('.re-active-table').forEach(el => el.classList.remove('re-active-table'));
+}
+
+function updateActiveTableContext(targetNode = null) {
+    const editor = document.getElementById('re-rich-editor');
+    const bar = document.getElementById('re-table-toolbar');
+    const emptyState = document.getElementById('re-table-empty-state');
+    const tableTab = document.getElementById('re-rtab-table');
+    const tableDot = document.getElementById('re-rtab-table-dot');
+    const tableHintPill = document.getElementById('re-table-active-hint');
+    if (!editor || !bar) return;
+
+    let node = targetNode;
+    if (!node) {
+        const sel = window.getSelection();
+        node = sel?.anchorNode || null;
+    }
+    if (node && node.nodeType === 3) node = node.parentElement;
+
+    const cell = (node && editor.contains(node)) ? node.closest('td, th') : null;
+    const table = cell ? cell.closest('table') : null;
+
+    clearActiveTableHighlight();
+
+    if (cell && table && editor.contains(table)) {
+        activeEditorCell = cell;
+        activeEditorRow = cell.closest('tr');
+        activeEditorTable = table;
+        cell.classList.add('re-active-cell');
+        table.classList.add('re-active-table');
+
+        bar.classList.remove('hidden');
+        bar.classList.add('flex');
+        if (emptyState) emptyState.classList.add('hidden');
+        if (tableTab) tableTab.classList.add('is-context-ready');
+        if (tableDot) tableDot.classList.remove('hidden');
+        if (tableHintPill) tableHintPill.classList.toggle('hidden', activeRuleRibbonTab === 'table');
+
+        syncTableToolbarInputs();
+        requestAnimationFrame(syncRuleEditorStickyOffset);
+    } else if (!targetNode || (node && editor.contains(node))) {
+        activeEditorCell = null;
+        activeEditorRow = null;
+        activeEditorTable = null;
+
+        bar.classList.add('hidden');
+        bar.classList.remove('flex');
+        if (emptyState) emptyState.classList.remove('hidden');
+        if (tableTab) tableTab.classList.remove('is-context-ready');
+        if (tableDot) tableDot.classList.add('hidden');
+        if (tableHintPill) tableHintPill.classList.add('hidden');
+
+        requestAnimationFrame(syncRuleEditorStickyOffset);
+    }
+}
+
+function syncTableToolbarInputs() {
+    if (!activeEditorTable || !activeEditorCell || !activeEditorRow) return;
+    const tblW = document.getElementById('re-tbl-width');
+    const tblH = document.getElementById('re-tbl-height');
+    const colW = document.getElementById('re-col-width');
+    const rowH = document.getElementById('re-row-height');
+
+    if (tblW && document.activeElement !== tblW) {
+        tblW.value = activeEditorTable.style.width || '100%';
+    }
+    if (tblH && document.activeElement !== tblH) {
+        tblH.value = activeEditorTable.style.height || 'auto';
+    }
+    if (colW && document.activeElement !== colW) {
+        const cgCols = activeEditorTable.querySelectorAll(':scope > colgroup > col');
+        const vCol = getVisualColIndex(activeEditorCell);
+        if (cgCols.length > vCol && cgCols[vCol].style.width) {
+            colW.value = Math.round(parseFloat(cgCols[vCol].style.width)) + '%';
+        } else {
+            const pct = Math.round((activeEditorCell.getBoundingClientRect().width / Math.max(1, activeEditorTable.getBoundingClientRect().width)) * 100);
+            colW.value = pct + '%';
+        }
+    }
+    if (rowH && document.activeElement !== rowH) {
+        rowH.value = activeEditorRow.style.height || `${Math.round(activeEditorRow.getBoundingClientRect().height)}px`;
+    }
+}
+
+function normalizeCssSize(val, defaultUnit = 'px') {
+    const s = String(val || '').trim().toLowerCase();
+    if (!s || s === 'auto') return '';
+    if (/^\d+(\.\d+)?$/.test(s)) return s + defaultUnit;
+    if (/^\d+(\.\d+)?(px|%|rem|em|vw)$/.test(s)) return s;
+    return null;
+}
+
+window.setRuleTableWidth = function(rawVal) {
+    if (!activeEditorTable) return;
+    const cssVal = normalizeCssSize(rawVal, '%');
+    if (cssVal === null) {
+        showToast('Nhập kích thước hợp lệ (VD: 80%, 100%, 500px hoặc auto)', 'info');
+        return;
+    }
+    activeEditorTable.style.width = cssVal || '100%';
+    syncTableToolbarInputs();
+    markRuleBodyDirtyIfChanged();
+    updateRuleEditorPreview();
+};
+
+window.setRuleTableHeight = function(rawVal) {
+    if (!activeEditorTable) return;
+    const cssVal = normalizeCssSize(rawVal, 'px');
+    if (cssVal === null) {
+        showToast('Nhập chiều cao hợp lệ (VD: 300px hoặc auto)', 'info');
+        return;
+    }
+    activeEditorTable.style.height = cssVal;
+    syncTableToolbarInputs();
+    markRuleBodyDirtyIfChanged();
+    updateRuleEditorPreview();
+};
+
+window.setRuleColWidth = function(rawVal) {
+    if (!activeEditorTable || !activeEditorCell) return;
+    const s = String(rawVal || '').trim().toLowerCase();
+    if (!s || s === 'auto') {
+        resetRuleTableSizes();
+        return;
+    }
+    const vCol = getVisualColIndex(activeEditorCell);
+    const tableW = Math.max(200, activeEditorTable.getBoundingClientRect().width);
+    let targetPct = null;
+
+    if (s.endsWith('%')) {
+        targetPct = parseFloat(s);
+    } else if (s.endsWith('px')) {
+        targetPct = (parseFloat(s) / tableW) * 100;
+    } else if (/^\d+(\.\d+)?$/.test(s)) {
+        // Nếu người dùng nhập số trần (VD: 40) -> hiểu là % nếu <= 95, còn > 95 hiểu là px
+        const num = parseFloat(s);
+        targetPct = num <= 95 ? num : (num / tableW) * 100;
+    }
+
+    if (targetPct === null || isNaN(targetPct) || targetPct <= 0) {
+        showToast('Nhập độ rộng cột hợp lệ (VD: 35% hoặc 180px)', 'info');
+        return;
+    }
+
+    setAdjacentColumnPercent(activeEditorTable, vCol, targetPct);
+    syncTableToolbarInputs();
+    markRuleBodyDirtyIfChanged();
+    updateRuleEditorPreview();
+};
+
+window.nudgeRuleColWidth = function(deltaPct) {
+    if (!activeEditorTable || !activeEditorCell) return;
+    const cols = ensureTableColgroup(activeEditorTable);
+    const vCol = getVisualColIndex(activeEditorCell);
+    if (cols.length < 2 || vCol >= cols.length) return;
+    const curPct = getColPercent(cols[vCol], cols.length);
+    setAdjacentColumnPercent(activeEditorTable, vCol, curPct + deltaPct);
+    syncTableToolbarInputs();
+    markRuleBodyDirtyIfChanged();
+    updateRuleEditorPreview();
+};
+
+window.setRuleRowHeight = function(rawVal) {
+    if (!activeEditorRow) return;
+    const cssVal = normalizeCssSize(rawVal, 'px');
+    if (cssVal === null) {
+        showToast('Nhập chiều cao hàng hợp lệ (VD: 60px hoặc auto)', 'info');
+        return;
+    }
+    activeEditorRow.style.height = cssVal;
+    Array.from(activeEditorRow.cells).forEach(c => {
+        c.style.height = cssVal;
+    });
+    syncTableToolbarInputs();
+    markRuleBodyDirtyIfChanged();
+    updateRuleEditorPreview();
+};
+
+window.nudgeRuleRowHeight = function(delta) {
+    if (!activeEditorRow) return;
+    const cur = Math.round(activeEditorRow.getBoundingClientRect().height);
+    const next = Math.max(32, cur + delta);
+    setRuleRowHeight(next + 'px');
+};
+
+window.alignRuleTable = function(align) {
+    if (!activeEditorTable) return;
+    if (align === 'center') {
+        activeEditorTable.style.marginLeft = 'auto';
+        activeEditorTable.style.marginRight = 'auto';
+    } else if (align === 'right') {
+        activeEditorTable.style.marginLeft = 'auto';
+        activeEditorTable.style.marginRight = '0';
+    } else {
+        activeEditorTable.style.marginLeft = '0';
+        activeEditorTable.style.marginRight = 'auto';
+    }
+    markRuleBodyDirtyIfChanged();
+    updateRuleEditorPreview();
+};
+
+window.setRuleCellVAlign = function(valign) {
+    if (!activeEditorCell) return;
+    activeEditorCell.style.verticalAlign = valign;
+    markRuleBodyDirtyIfChanged();
+    updateRuleEditorPreview();
+};
+
+window.applyRuleCellBg = function(color) {
+    if (!activeEditorCell || !activeEditorRow) return;
+    const wholeRow = document.getElementById('re-cellbg-wholerow')?.checked;
+    const targets = wholeRow ? Array.from(activeEditorRow.cells) : [activeEditorCell];
+    targets.forEach(c => {
+        c.style.backgroundColor = color || '';
+    });
+    closeAllEditorPopovers();
+    markRuleBodyDirtyIfChanged();
+    updateRuleEditorPreview();
+};
+
+window.toggleRuleCellHeader = function() {
+    if (!activeEditorCell) return;
+    const newTag = activeEditorCell.tagName === 'TH' ? 'td' : 'th';
+    const replacement = document.createElement(newTag);
+    replacement.innerHTML = activeEditorCell.innerHTML;
+    if (activeEditorCell.colSpan > 1) replacement.colSpan = activeEditorCell.colSpan;
+    if (activeEditorCell.rowSpan > 1) replacement.rowSpan = activeEditorCell.rowSpan;
+    if (activeEditorCell.getAttribute('style')) replacement.setAttribute('style', activeEditorCell.getAttribute('style'));
+    activeEditorCell.replaceWith(replacement);
+    updateActiveTableContext(replacement);
+    markRuleBodyDirtyIfChanged();
+    updateRuleEditorPreview();
+};
+
+window.resetRuleTableSizes = function() {
+    if (!activeEditorTable) return;
+    activeEditorTable.style.width = '100%';
+    activeEditorTable.style.height = '';
+    activeEditorTable.style.tableLayout = '';
+    activeEditorTable.style.marginLeft = '';
+    activeEditorTable.style.marginRight = '';
+    const cg = activeEditorTable.querySelector(':scope > colgroup');
+    if (cg) cg.remove();
+    activeEditorTable.querySelectorAll('tr, td, th').forEach(el => {
+        el.style.width = '';
+        el.style.height = '';
+    });
+    syncTableToolbarInputs();
+    markRuleBodyDirtyIfChanged();
+    updateRuleEditorPreview();
+    showToast('Đã chia đều lại kích thước bảng, cột và hàng!', 'success');
+};
+
+function insertRuleTableWithSize(rows, cols) {
+    if (!rows || !cols || rows < 1 || cols < 1 || rows > 25 || cols > 12) return;
+    const colPct = (100 / cols).toFixed(2) + '%';
+    let tblHtml = '<table style="width: 100%; table-layout: fixed;"><colgroup>';
+    for (let c = 0; c < cols; c++) tblHtml += `<col style="width: ${colPct};">`;
+    tblHtml += '</colgroup><thead><tr>';
     for (let c = 1; c <= cols; c++) tblHtml += `<th>Cột ${c}</th>`;
     tblHtml += '</tr></thead><tbody>';
     for (let r = 1; r < rows; r++) {
@@ -6794,54 +7705,376 @@ window.promptInsertRuleTable = function() {
     }
     tblHtml += '</tbody></table><p><br></p>';
 
-    const editor = document.getElementById('re-rich-editor');
-    editor.focus();
+    restoreEditorSelection();
     document.execCommand('insertHTML', false, tblHtml);
     markRuleBodyDirtyIfChanged();
     updateRuleEditorPreview();
+    showToast(`Đã tạo bảng ${rows} dòng × ${cols} cột!`, 'success');
+}
+
+window.promptInsertRuleTable = function() {
+    saveCurrentEditorSelection();
+    const rows = parseInt(prompt('Nhập số dòng (bao gồm dòng tiêu đề):', '3'), 10);
+    const cols = parseInt(prompt('Nhập số cột:', '3'), 10);
+    if (!rows || !cols || rows < 1 || cols < 1 || rows > 25 || cols > 12) return;
+    insertRuleTableWithSize(rows, cols);
 };
 
 window.modifyRuleTable = function(action) {
-    const sel = window.getSelection();
-    if (!sel || !sel.anchorNode) {
-        showToast('Hãy nhấn chuột vào 1 ô trong bảng trước!', 'info');
-        return;
+    let cell = activeEditorCell;
+    if (!cell) {
+        const sel = window.getSelection();
+        const node = sel?.anchorNode ? (sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode) : null;
+        cell = node?.closest?.('td, th') || null;
     }
-    const node = sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode;
-    const cell = node?.closest('td, th');
     const row = cell?.closest('tr');
     const table = cell?.closest('table');
     if (!cell || !row || !table) {
-        showToast('Hãy đặt con trỏ chuột bên trong một ô của bảng!', 'info');
+        showToast('Hãy đặt con trỏ chuột bên trong một ô của bảng trước!', 'info');
         return;
     }
 
     const colIdx = cell.cellIndex;
-    if (action === 'addRow') {
+    const vCol = getVisualColIndex(cell);
+    const totalCols = getTableVisualColCount(table);
+
+    if (action === 'addRow' || action === 'addRowBefore') {
         const newRow = document.createElement('tr');
-        for (let i = 0; i < row.cells.length; i++) {
+        for (let i = 0; i < totalCols; i++) {
             const td = document.createElement('td');
             td.innerHTML = 'Nội dung...';
             newRow.appendChild(td);
         }
-        row.after(newRow);
+        if (action === 'addRowBefore') row.before(newRow);
+        else row.after(newRow);
     } else if (action === 'delRow') {
-        if (table.rows.length <= 1) table.remove();
-        else row.remove();
-    } else if (action === 'addCol') {
+        if (table.rows.length <= 1) {
+            table.remove();
+            updateActiveTableContext(null);
+        } else {
+            row.remove();
+            updateActiveTableContext(table.rows[0]?.cells[0] || null);
+        }
+    } else if (action === 'addCol' || action === 'addColBefore') {
+        const cg = table.querySelector(':scope > colgroup');
         Array.from(table.rows).forEach((r, idx) => {
             const tag = (idx === 0 && r.parentElement?.tagName === 'THEAD') ? 'th' : 'td';
             const newCell = document.createElement(tag);
             newCell.innerHTML = tag === 'th' ? 'Cột mới' : 'Nội dung...';
-            r.cells[colIdx]?.after(newCell);
+            const refCell = r.cells[Math.min(colIdx, r.cells.length - 1)];
+            if (refCell) {
+                if (action === 'addColBefore') refCell.before(newCell);
+                else refCell.after(newCell);
+            } else {
+                r.appendChild(newCell);
+            }
         });
+        if (cg) {
+            const cols = Array.from(cg.querySelectorAll('col'));
+            const newCol = document.createElement('col');
+            newCol.style.width = (100 / (cols.length + 1)).toFixed(2) + '%';
+            const refCol = cols[Math.min(vCol, cols.length - 1)];
+            if (refCol) {
+                if (action === 'addColBefore') refCol.before(newCol);
+                else refCol.after(newCol);
+            } else {
+                cg.appendChild(newCol);
+            }
+            normalizeColgroupSum(Array.from(cg.querySelectorAll('col')));
+        }
     } else if (action === 'delCol') {
-        if (row.cells.length <= 1) table.remove();
-        else Array.from(table.rows).forEach(r => r.cells[colIdx]?.remove());
+        if (row.cells.length <= 1) {
+            table.remove();
+            updateActiveTableContext(null);
+        } else {
+            const cg = table.querySelector(':scope > colgroup');
+            Array.from(table.rows).forEach(r => r.cells[colIdx]?.remove());
+            if (cg) {
+                const cols = Array.from(cg.querySelectorAll('col'));
+                cols[vCol]?.remove();
+                normalizeColgroupSum(Array.from(cg.querySelectorAll('col')));
+            }
+            updateActiveTableContext(row.cells[Math.max(0, colIdx - 1)] || null);
+        }
+    } else if (action === 'delTable') {
+        table.remove();
+        updateActiveTableContext(null);
+    } else if (action === 'mergeRight') {
+        const nextCell = cell.nextElementSibling;
+        if (!nextCell) {
+            showToast('Không có ô nào bên phải để gộp!', 'info');
+            return;
+        }
+        if ((cell.rowSpan || 1) !== (nextCell.rowSpan || 1)) {
+            showToast('Chỉ gộp được 2 ô cùng chiều cao hàng!', 'info');
+            return;
+        }
+        const extra = nextCell.innerHTML.trim();
+        if (extra && extra !== 'Nội dung...') {
+            cell.innerHTML = cell.innerHTML.trim() ? `${cell.innerHTML} ${extra}` : extra;
+        }
+        cell.colSpan = (cell.colSpan || 1) + (nextCell.colSpan || 1);
+        nextCell.remove();
+    } else if (action === 'mergeDown') {
+        const allRows = Array.from(table.rows);
+        const rIdx = allRows.indexOf(row);
+        const targetRow = allRows[rIdx + (cell.rowSpan || 1)];
+        if (!targetRow) {
+            showToast('Không có ô nào phía dưới để gộp!', 'info');
+            return;
+        }
+        const belowCell = getCellAtVisualCol(targetRow, vCol);
+        if (!belowCell || (belowCell.colSpan || 1) !== (cell.colSpan || 1)) {
+            showToast('Không thể gộp dọc với ô phía dưới (khác độ rộng cột)!', 'info');
+            return;
+        }
+        const extra = belowCell.innerHTML.trim();
+        if (extra && extra !== 'Nội dung...') {
+            cell.innerHTML = cell.innerHTML.trim() ? `${cell.innerHTML}<br>${extra}` : extra;
+        }
+        cell.rowSpan = (cell.rowSpan || 1) + (belowCell.rowSpan || 1);
+        belowCell.remove();
+    } else if (action === 'splitCell') {
+        const cSpan = cell.colSpan || 1;
+        const rSpan = cell.rowSpan || 1;
+        if (cSpan === 1 && rSpan === 1) {
+            showToast('Ô này chưa được gộp.', 'info');
+            return;
+        }
+        const tag = cell.tagName.toLowerCase();
+        cell.colSpan = 1;
+        cell.rowSpan = 1;
+        for (let i = 1; i < cSpan; i++) {
+            const td = document.createElement(tag);
+            td.innerHTML = '';
+            cell.after(td);
+        }
+        if (rSpan > 1) {
+            const allRows = Array.from(table.rows);
+            const rIdx = allRows.indexOf(row);
+            for (let rOff = 1; rOff < rSpan; rOff++) {
+                const tr = allRows[rIdx + rOff];
+                if (!tr) continue;
+                for (let i = 0; i < cSpan; i++) {
+                    const td = document.createElement('td');
+                    td.innerHTML = '';
+                    tr.appendChild(td);
+                }
+            }
+        }
     }
+
+    syncTableToolbarInputs();
     markRuleBodyDirtyIfChanged();
     updateRuleEditorPreview();
 };
+
+// ---------------- INTERACTIVE DRAG-TO-RESIZE (KÉO CỘT 1 -> CỘT 2 THU HẸP & NGƯỢC LẠI) ----------------
+function initRuleEditorEnhancedTools() {
+    populateRuleEditorPalettes();
+    if (ruleEditorToolsInitialized) return;
+    ruleEditorToolsInitialized = true;
+
+    const editor = document.getElementById('re-rich-editor');
+    const tooltip = document.getElementById('re-resize-tooltip');
+    const guide = document.getElementById('re-resize-guide');
+    if (!editor) return;
+
+    let dragState = null;
+
+    const showResizeTip = (x, y, text) => {
+        if (!tooltip) return;
+        tooltip.textContent = text;
+        tooltip.style.left = Math.min(window.innerWidth - 210, x + 14) + 'px';
+        tooltip.style.top = Math.max(8, y - 32) + 'px';
+        tooltip.classList.remove('hidden');
+    };
+    const showGuideLine = (orientation, pos, rect) => {
+        if (!guide) return;
+        guide.classList.remove('hidden');
+        if (orientation === 'v') {
+            guide.style.left = pos + 'px';
+            guide.style.top = rect.top + 'px';
+            guide.style.width = '2px';
+            guide.style.height = rect.height + 'px';
+        } else {
+            guide.style.left = rect.left + 'px';
+            guide.style.top = pos + 'px';
+            guide.style.width = rect.width + 'px';
+            guide.style.height = '2px';
+        }
+    };
+    const hideResizeOverlays = () => {
+        tooltip?.classList.add('hidden');
+        guide?.classList.add('hidden');
+    };
+
+    // Đổi con trỏ chuột khi rê sát mép cột / mép hàng / mép bảng
+    editor.addEventListener('mousemove', (e) => {
+        if (dragState) return;
+        const cell = e.target?.closest?.('td, th');
+        if (!cell || !editor.contains(cell)) {
+            editor.style.cursor = '';
+            return;
+        }
+        const rect = cell.getBoundingClientRect();
+        const nearRight = Math.abs(rect.right - e.clientX) <= 7;
+        const nearBottom = Math.abs(rect.bottom - e.clientY) <= 7;
+
+        if (nearRight) {
+            editor.style.cursor = 'col-resize';
+        } else if (nearBottom) {
+            editor.style.cursor = 'row-resize';
+        } else {
+            editor.style.cursor = '';
+        }
+    });
+
+    // Bắt đầu kéo chỉnh kích thước
+    editor.addEventListener('mousedown', (e) => {
+        const cell = e.target?.closest?.('td, th');
+        if (!cell || !editor.contains(cell)) return;
+        const table = cell.closest('table');
+        const row = cell.closest('tr');
+        if (!table || !row) return;
+
+        const rect = cell.getBoundingClientRect();
+        const nearRight = Math.abs(rect.right - e.clientX) <= 7;
+        const nearBottom = Math.abs(rect.bottom - e.clientY) <= 7;
+        if (!nearRight && !nearBottom) return;
+
+        e.preventDefault();
+        updateActiveTableContext(cell);
+
+        const tableRect = table.getBoundingClientRect();
+        const vCol = getVisualColIndex(cell);
+        const colRightIdx = vCol + (cell.colSpan || 1) - 1;
+        const totalCols = getTableVisualColCount(table);
+        const isLastCol = colRightIdx >= totalCols - 1;
+
+        if (nearRight && isLastCol) {
+            // Kéo mép phải ngoài cùng của bảng -> chỉnh độ rộng tổng thể của BẢNG (theo %)
+            const editorStyle = window.getComputedStyle(editor);
+            const padX = (parseFloat(editorStyle.paddingLeft) || 0) + (parseFloat(editorStyle.paddingRight) || 0);
+            const containerInnerW = Math.max(260, editor.clientWidth - padX);
+            dragState = {
+                mode: 'table-width',
+                table,
+                cell,
+                row,
+                startX: e.clientX,
+                startWidth: tableRect.width,
+                containerInnerW,
+                tableRect
+            };
+        } else if (nearRight) {
+            // Kéo mép giữa Cột A (colRightIdx) và Cột B (colRightIdx + 1):
+            // Mở rộng cột A bao nhiêu thì cột B tự thu hẹp bấy nhiêu (và ngược lại)
+            const cols = ensureTableColgroup(table);
+            const idxA = colRightIdx;
+            const idxB = colRightIdx + 1;
+            if (!cols[idxA] || !cols[idxB]) return;
+
+            const startPctA = getColPercent(cols[idxA], cols.length);
+            const startPctB = getColPercent(cols[idxB], cols.length);
+            const combinedPct = startPctA + startPctB;
+            const tableWidthPx = Math.max(200, table.getBoundingClientRect().width);
+            const minPct = Math.min(combinedPct / 2, Math.max(5, (44 / tableWidthPx) * 100));
+
+            dragState = {
+                mode: 'split-col',
+                table,
+                cell,
+                row,
+                colA: cols[idxA],
+                colB: cols[idxB],
+                idxA,
+                idxB,
+                startX: e.clientX,
+                startPctA,
+                combinedPct,
+                minPct,
+                tableWidthPx,
+                tableRect
+            };
+        } else {
+            // Kéo mép dưới hàng -> chỉnh chiều cao HÀNG
+            dragState = {
+                mode: 'row-height',
+                table,
+                cell,
+                row,
+                startY: e.clientY,
+                startHeight: row.getBoundingClientRect().height,
+                tableRect
+            };
+        }
+
+        document.body.style.userSelect = 'none';
+    });
+
+    document.addEventListener('mousemove', (e) => {
+        if (!dragState) return;
+        const liveRect = dragState.table.getBoundingClientRect();
+
+        if (dragState.mode === 'table-width') {
+            const newW = Math.max(220, Math.min(dragState.containerInnerW, Math.round(dragState.startWidth + (e.clientX - dragState.startX))));
+            const pct = Math.max(25, Math.min(100, Math.round((newW / dragState.containerInnerW) * 100)));
+            dragState.table.style.width = pct + '%';
+            showGuideLine('v', liveRect.right, liveRect);
+            showResizeTip(e.clientX, e.clientY, `Rộng bảng: ${pct}% (${newW}px)`);
+        } else if (dragState.mode === 'split-col') {
+            const deltaPx = e.clientX - dragState.startX;
+            const deltaPct = (deltaPx / dragState.tableWidthPx) * 100;
+            const newPctA = Math.max(dragState.minPct, Math.min(dragState.combinedPct - dragState.minPct, dragState.startPctA + deltaPct));
+            const newPctB = dragState.combinedPct - newPctA;
+
+            dragState.colA.style.width = newPctA.toFixed(2) + '%';
+            dragState.colB.style.width = newPctB.toFixed(2) + '%';
+
+            const pxA = Math.round((newPctA / 100) * dragState.tableWidthPx);
+            const pxB = Math.round((newPctB / 100) * dragState.tableWidthPx);
+            const guideX = Math.max(liveRect.left + 20, Math.min(liveRect.right - 20, e.clientX));
+            showGuideLine('v', guideX, liveRect);
+            showResizeTip(e.clientX, e.clientY, `Cột ${dragState.idxA + 1}: ${Math.round(newPctA)}% (${pxA}px)  ⇄  Cột ${dragState.idxB + 1}: ${Math.round(newPctB)}% (${pxB}px)`);
+        } else if (dragState.mode === 'row-height') {
+            const newH = Math.max(32, Math.round(dragState.startHeight + (e.clientY - dragState.startY)));
+            dragState.row.style.height = newH + 'px';
+            Array.from(dragState.row.cells).forEach(c => { c.style.height = newH + 'px'; });
+            const rowRect = dragState.row.getBoundingClientRect();
+            showGuideLine('h', rowRect.bottom, liveRect);
+            showResizeTip(e.clientX, e.clientY, `Cao hàng: ${newH}px`);
+        }
+        syncTableToolbarInputs();
+    });
+
+    document.addEventListener('mouseup', () => {
+        if (!dragState) return;
+        dragState = null;
+        document.body.style.userSelect = '';
+        editor.style.cursor = '';
+        hideResizeOverlays();
+        syncTableToolbarInputs();
+        markRuleBodyDirtyIfChanged();
+        updateRuleEditorPreview();
+    });
+
+    // Lưu vùng chọn & cập nhật trạng thái bảng mỗi khi click / gõ trong khung soạn thảo
+    const syncCaretAndTable = (e) => {
+        saveCurrentEditorSelection();
+        updateActiveTableContext(e?.target || null);
+    };
+    editor.addEventListener('mouseup', syncCaretAndTable);
+    editor.addEventListener('keyup', syncCaretAndTable);
+    editor.addEventListener('focus', syncCaretAndTable);
+
+    // Đóng các bảng màu / popover khi bấm ra ngoài
+    document.addEventListener('click', (e) => {
+        if (!e.target?.closest?.('.re-pop-wrap')) {
+            closeAllEditorPopovers();
+        }
+    });
+}
 
 function renderRuleEditorQuizList() {
     const container = document.getElementById('re-quiz-list');
@@ -7768,6 +9001,11 @@ window.answerRuleQuiz = function(ruleId, qIdx, optIdx) {
     const state = getRuleQuizState(ruleId);
     if (state.answers[qIdx] !== undefined) return;
     state.answers[qIdx] = optIdx;
+    const rule = appRules.find(r => r.id === ruleId);
+    const qItem = rule?.quiz?.[qIdx];
+    if (qItem) {
+        playSfx(optIdx === qItem.answer ? 'correct' : 'wrong');
+    }
     saveUserRuleQuizState();
     renderEnglishRules();
 };
@@ -9295,10 +10533,715 @@ function updateMusicUI() {
     });
 }
 
+
+// ============================================================
+// 13. SOUND EFFECTS (SFX), 5-4-3-2-1 COUNTDOWN INTRO, TIMER & REDESIGNED LEADERBOARD
+// ============================================================
+const sfxEngine = {
+    ctx: null,
+    enabled: true
+};
+
+function loadSfxPrefs() {
+    const saved = safeStorage.get(LS_KEYS.SFX);
+    if (typeof saved === 'boolean') {
+        sfxEngine.enabled = saved;
+    }
+    updateSfxUI();
+}
+
+function getSfxContext() {
+    if (!sfxEngine.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        sfxEngine.ctx = new AudioCtx();
+    }
+    if (sfxEngine.ctx.state === 'suspended') {
+        sfxEngine.ctx.resume().catch(() => {});
+    }
+    return sfxEngine.ctx;
+}
+
+function playTone(ctx, freq, startOffset, duration, type = 'sine', peakGain = 0.18, endFreq = null) {
+    const now = ctx.currentTime + startOffset;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq !== null) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+    }
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(peakGain, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+}
+
+window.playSfx = function(type, variant = null) {
+    if (!sfxEngine.enabled) return;
+    const ctx = getSfxContext();
+    if (!ctx) return;
+
+    try {
+        if (type === 'correct') {
+            // Tiếng chuông sáng vui tai (C6 -> E6 -> G6)
+            playTone(ctx, 1046.5, 0, 0.14, 'triangle', 0.20);
+            playTone(ctx, 1318.5, 0.07, 0.18, 'sine', 0.22);
+            playTone(ctx, 1568.0, 0.13, 0.26, 'sine', 0.16);
+        } else if (type === 'wrong') {
+            // Tiếng trầm 2 nhịp báo sai dịu tai
+            playTone(ctx, 250, 0, 0.14, 'sawtooth', 0.11, 210);
+            playTone(ctx, 195, 0.12, 0.22, 'sawtooth', 0.11, 155);
+        } else if (type === 'tick') {
+            // Nhịp đếm ngược 5 -> 4 -> 3 -> 2 -> 1 (tông cao dần tạo hứng khởi)
+            const freqMap = { 5: 440, 4: 493.88, 3: 554.37, 2: 659.25, 1: 783.99 };
+            const freq = freqMap[variant] || 523.25;
+            playTone(ctx, freq, 0, 0.18, 'triangle', 0.22);
+            playTone(ctx, freq * 2, 0.01, 0.10, 'sine', 0.07);
+        } else if (type === 'go') {
+            // Hợp âm rực rỡ lúc "BẮT ĐẦU!"
+            if (typeof duckChillMusic === 'function') duckChillMusic(900);
+            playTone(ctx, 523.25, 0, 0.35, 'triangle', 0.20);
+            playTone(ctx, 659.25, 0.04, 0.35, 'triangle', 0.18);
+            playTone(ctx, 783.99, 0.08, 0.38, 'sine', 0.20);
+            playTone(ctx, 1046.5, 0.12, 0.50, 'sine', 0.25);
+        } else if (type === 'victory') {
+            if (typeof duckChillMusic === 'function') duckChillMusic(1500);
+            if (variant === 'high') {
+                playTone(ctx, 523.25, 0.00, 0.16, 'triangle', 0.20);
+                playTone(ctx, 659.25, 0.11, 0.16, 'triangle', 0.20);
+                playTone(ctx, 783.99, 0.22, 0.18, 'triangle', 0.22);
+                playTone(ctx, 1046.5, 0.34, 0.55, 'sine', 0.25);
+                playTone(ctx, 783.99, 0.34, 0.52, 'triangle', 0.14);
+            } else {
+                playTone(ctx, 523.25, 0.00, 0.18, 'sine', 0.18);
+                playTone(ctx, 659.25, 0.13, 0.20, 'sine', 0.18);
+                playTone(ctx, 783.99, 0.26, 0.34, 'sine', 0.20);
+            }
+        }
+    } catch (err) {
+        // Ignore audio errors
+    }
+};
+
+window.toggleSfxEnabled = function() {
+    sfxEngine.enabled = !sfxEngine.enabled;
+    safeStorage.set(LS_KEYS.SFX, sfxEngine.enabled);
+    updateSfxUI();
+    if (sfxEngine.enabled) {
+        playSfx('correct');
+        showToast('Đã bật âm thanh hiệu ứng ôn tập!', 'success');
+    } else {
+        showToast('Đã tắt âm thanh hiệu ứng.', 'info');
+    }
+};
+
+function updateSfxUI() {
+    const isOn = sfxEngine.enabled;
+    document.querySelectorAll('.sfx-toggle-icon').forEach(ic => {
+        ic.classList.toggle('fa-volume-high', isOn);
+        ic.classList.toggle('fa-volume-xmark', !isOn);
+        ic.classList.toggle('text-rose-500', !isOn);
+    });
+    document.querySelectorAll('.sfx-toggle-label').forEach(lbl => {
+        lbl.textContent = isOn ? 'Âm thanh' : 'Đã tắt';
+    });
+    const profBtn = document.getElementById('profile-sfx-switch');
+    if (profBtn) {
+        profBtn.textContent = isOn ? 'Đang bật · Tắt' : 'Đang tắt · Bật';
+        profBtn.className = isOn
+            ? 'px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-all'
+            : 'px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold transition-all';
+    }
+}
+
+// ---------------- COUNTDOWN INTRO (5 - 4 - 3 - 2 - 1 - BẮT ĐẦU!) ----------------
+let reviewIntroTimers = [];
+let reviewIntroOnComplete = null;
+
+function cancelReviewIntro() {
+    reviewIntroTimers.forEach(id => clearTimeout(id));
+    reviewIntroTimers = [];
+    reviewIntroOnComplete = null;
+    const overlay = document.getElementById('review-intro-overlay');
+    if (overlay) overlay.classList.add('hidden');
+}
+
+window.skipReviewIntro = function() {
+    const cb = reviewIntroOnComplete;
+    cancelReviewIntro();
+    if (typeof cb === 'function') cb();
+};
+
+function runReviewCountdownIntro({ modeLabel = 'Ôn tập từ vựng', topicTitle = '', onComplete }) {
+    cancelReviewIntro();
+    const overlay = document.getElementById('review-intro-overlay');
+    const badgeEl = document.getElementById('ri-mode-badge');
+    const topicEl = document.getElementById('ri-topic-name');
+    const numEl = document.getElementById('ri-number');
+    const circleEl = document.getElementById('ri-circle');
+    const subEl = document.getElementById('ri-subtext');
+    const dots = overlay ? Array.from(overlay.querySelectorAll('.ri-dot')) : [];
+
+    if (!overlay || !numEl) {
+        if (typeof onComplete === 'function') onComplete();
+        return;
+    }
+
+    reviewIntroOnComplete = onComplete;
+    if (badgeEl) badgeEl.textContent = modeLabel;
+    if (topicEl) topicEl.textContent = topicTitle;
+    overlay.classList.remove('hidden');
+
+    if (typeof duckChillMusic === 'function') duckChillMusic(5000);
+
+    const steps = [
+        { text: '5',        dotIdx: 0, sub: 'Hít thở sâu, sẵn sàng nào...',       delay: 0,    sfx: ['tick', 5], circleCls: 'from-sky-500 via-blue-600 to-indigo-600',    textCls: 'text-6xl sm:text-7xl' },
+        { text: '4',        dotIdx: 1, sub: 'Nhìn kỹ màn hình nhé...',            delay: 800,  sfx: ['tick', 4], circleCls: 'from-blue-500 via-indigo-600 to-violet-600', textCls: 'text-6xl sm:text-7xl' },
+        { text: '3',        dotIdx: 2, sub: 'Sẵn sàng chưa nào...',               delay: 1600, sfx: ['tick', 3], circleCls: 'from-violet-500 via-purple-600 to-fuchsia-600', textCls: 'text-6xl sm:text-7xl' },
+        { text: '2',        dotIdx: 3, sub: 'Tập trung tối đa...',                delay: 2400, sfx: ['tick', 2], circleCls: 'from-amber-500 via-orange-500 to-rose-500',  textCls: 'text-6xl sm:text-7xl' },
+        { text: '1',        dotIdx: 4, sub: 'Chuẩn bị xuất phát!',                delay: 3200, sfx: ['tick', 1], circleCls: 'from-rose-500 via-red-500 to-orange-500',    textCls: 'text-6xl sm:text-7xl' },
+        { text: 'BẮT ĐẦU!', dotIdx: 5, sub: 'Cố lên — lập kỷ lục Bảng xếp hạng!', delay: 4000, sfx: ['go', null], circleCls: 'from-emerald-500 via-teal-500 to-brand-600', textCls: 'text-2xl sm:text-3xl tracking-wide' }
+    ];
+
+    steps.forEach(step => {
+        const tid = setTimeout(() => {
+            numEl.classList.remove('ri-pop');
+            void numEl.offsetWidth;
+            numEl.textContent = step.text;
+            numEl.className = `${step.textCls} font-black text-white ri-pop`;
+            if (circleEl) {
+                circleEl.className = `relative w-36 h-36 sm:w-44 sm:h-44 rounded-full bg-gradient-to-br ${step.circleCls} shadow-2xl shadow-brand-500/40 border-4 border-white/25 flex items-center justify-center transition-all duration-300`;
+            }
+            if (subEl) subEl.textContent = step.sub;
+            dots.forEach((d, idx) => {
+                d.classList.toggle('is-done', idx < step.dotIdx);
+                d.classList.toggle('is-now', idx === step.dotIdx);
+            });
+            playSfx(step.sfx[0], step.sfx[1]);
+        }, step.delay);
+        reviewIntroTimers.push(tid);
+    });
+
+    const finishTid = setTimeout(() => {
+        const cb = reviewIntroOnComplete;
+        cancelReviewIntro();
+        if (typeof cb === 'function') cb();
+    }, 4750);
+    reviewIntroTimers.push(finishTid);
+}
+
+// ---------------- LIVE REVIEW STOPWATCH ----------------
+const reviewTimer = {
+    startedAt: 0,
+    intervalId: null,
+    elId: null
+};
+
+function formatTimerClock(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const mm = String(Math.floor(s / 60)).padStart(2, '0');
+    const ss = String(s % 60).padStart(2, '0');
+    return `${mm}:${ss}`;
+}
+
+function formatDurationShort(sec) {
+    if (!sec || sec <= 0) return '—';
+    if (sec < 60) return `${sec.toFixed(1)}s`;
+    const m = Math.floor(sec / 60);
+    const s = Math.round(sec % 60);
+    return `${m}p ${String(s).padStart(2, '0')}s`;
+}
+
+function resetReviewTimerUI(elId) {
+    stopReviewTimer();
+    const el = document.getElementById(elId);
+    if (el) el.textContent = '00:00';
+}
+
+function startReviewTimer(elId) {
+    stopReviewTimer();
+    reviewTimer.startedAt = performance.now();
+    reviewTimer.elId = elId;
+    const el = document.getElementById(elId);
+    if (el) el.textContent = '00:00';
+    reviewTimer.intervalId = setInterval(() => {
+        const elapsed = (performance.now() - reviewTimer.startedAt) / 1000;
+        const target = document.getElementById(reviewTimer.elId);
+        if (target) target.textContent = formatTimerClock(elapsed);
+    }, 250);
+}
+
+function stopReviewTimer() {
+    let elapsed = 0;
+    if (reviewTimer.startedAt > 0) {
+        elapsed = Math.max(0.1, Math.round(((performance.now() - reviewTimer.startedAt) / 1000) * 10) / 10);
+    }
+    if (reviewTimer.intervalId) {
+        clearInterval(reviewTimer.intervalId);
+        reviewTimer.intervalId = null;
+    }
+    reviewTimer.startedAt = 0;
+    return elapsed;
+}
+
+// ---------------- REDESIGNED LEADERBOARD ENGINE (PODIUM + YOUR RANK + FILTERS) ----------------
+let lbModalState = {
+    scope: 'topic',    // 'topic' | 'global'
+    topicId: null,
+    modeFilter: 'all', // 'all' | 'matching' | 'fill' | 'fill-meaning'
+    period: 'all'      // 'all' | 'week' | 'today'
+};
+
+function inferReviewModeKey(modeStr) {
+    const s = String(modeStr || '').toLowerCase();
+    if (s.includes('chọn nghĩa') || s.includes('matching')) return 'matching';
+    if (s.includes('điền nghĩa') || s.includes('fill-meaning')) return 'fill-meaning';
+    if (s.includes('điền từ') || s.includes('fill')) return 'fill';
+    if (s.includes('luyện gõ') || s.includes('typing')) return 'typing';
+    if (s.includes('flashcard')) return 'flashcard';
+    return 'other';
+}
+
+function getReviewModeShortLabel(modeKey, rawMode = '') {
+    if (modeKey === 'matching') return 'Chọn nghĩa';
+    if (modeKey === 'fill') return 'Điền từ';
+    if (modeKey === 'fill-meaning') return 'Điền nghĩa';
+    if (modeKey === 'typing') return 'Luyện gõ';
+    return rawMode || 'Ôn tập';
+}
+
+function getReviewModeBadgeStyle(modeKey) {
+    if (modeKey === 'matching') return 'bg-violet-50 text-violet-700 border-violet-200/80';
+    if (modeKey === 'fill') return 'bg-amber-50 text-amber-700 border-amber-200/80';
+    if (modeKey === 'fill-meaning') return 'bg-brand-50 text-brand-700 border-brand-200/80';
+    if (modeKey === 'typing') return 'bg-emerald-50 text-emerald-700 border-emerald-200/80';
+    return 'bg-slate-100 text-slate-600 border-slate-200';
+}
+
+function matchesPeriodFilter(isoDateStr, period = 'all') {
+    if (!period || period === 'all') return true;
+    const d = new Date(isoDateStr || 0);
+    if (isNaN(d.getTime())) return false;
+    const now = new Date();
+    if (period === 'today') {
+        return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+    }
+    if (period === 'week') {
+        return (now.getTime() - d.getTime()) <= 7 * 24 * 60 * 60 * 1000;
+    }
+    return true;
+}
+
+function getNormalizedHistoryRecord(item) {
+    const modeKey = item.modeKey || inferReviewModeKey(item.mode);
+    const total = Number(item.total) || 0;
+    const score = Number(item.score) || 0;
+    const accuracy = typeof item.accuracy === 'number' ? item.accuracy : (total > 0 ? Math.round((score / total) * 100) : 0);
+    const durationSec = typeof item.durationSec === 'number' ? item.durationSec : 0;
+    const points = typeof item.points === 'number' ? item.points : computeReviewPoints(score, total, durationSec);
+    return { ...item, modeKey, score, total, accuracy, durationSec, points };
+}
+
+function isBetterLeaderboardEntry(a, b) {
+    if (a.points !== b.points) return a.points > b.points;
+    if (a.accuracy !== b.accuracy) return a.accuracy > b.accuracy;
+    const da = a.durationSec > 0 ? a.durationSec : 999999;
+    const db = b.durationSec > 0 ? b.durationSec : 999999;
+    return da < db;
+}
+
+function computeTopicLeaderboard(topicId, modeFilter = 'all', period = 'all') {
+    const eligible = appReviewHistory
+        .map(getNormalizedHistoryRecord)
+        .filter(item => {
+            if (item.topicId !== topicId) return false;
+            if (item.modeKey === 'flashcard' || item.modeKey === 'other') return false;
+            if (item.isFullRun === false) return false;
+            if (modeFilter !== 'all' && item.modeKey !== modeFilter) return false;
+            if (!matchesPeriodFilter(item.completedAt, period)) return false;
+            return item.total > 0;
+        });
+
+    const bestByUser = new Map();
+    eligible.forEach(rec => {
+        const prev = bestByUser.get(rec.userId);
+        if (!prev || isBetterLeaderboardEntry(rec, prev)) {
+            bestByUser.set(rec.userId, rec);
+        }
+    });
+
+    return Array.from(bestByUser.values()).sort((a, b) => {
+        if (b.points !== a.points) return b.points - a.points;
+        if (b.accuracy !== a.accuracy) return b.accuracy - a.accuracy;
+        const da = a.durationSec > 0 ? a.durationSec : 999999;
+        const db = b.durationSec > 0 ? b.durationSec : 999999;
+        if (da !== db) return da - db;
+        return new Date(a.completedAt || 0) - new Date(b.completedAt || 0);
+    });
+}
+
+function computeGlobalLeaderboard(modeFilter = 'all', period = 'all') {
+    const eligible = appReviewHistory
+        .map(getNormalizedHistoryRecord)
+        .filter(item => {
+            if (item.modeKey === 'flashcard' || item.modeKey === 'other') return false;
+            if (item.isFullRun === false) return false;
+            if (modeFilter !== 'all' && item.modeKey !== modeFilter) return false;
+            if (!matchesPeriodFilter(item.completedAt, period)) return false;
+            return item.total > 0;
+        });
+
+    const byUser = new Map();
+    eligible.forEach(rec => {
+        let agg = byUser.get(rec.userId);
+        if (!agg) {
+            agg = {
+                userId: rec.userId,
+                username: rec.username,
+                displayName: rec.displayName,
+                sessions: 0,
+                accSum: 0,
+                bestPerTopicMode: new Map()
+            };
+            byUser.set(rec.userId, agg);
+        }
+        agg.sessions++;
+        agg.accSum += rec.accuracy;
+        const tmKey = `${rec.topicId}_${rec.modeKey}`;
+        const prevBest = agg.bestPerTopicMode.get(tmKey) || 0;
+        if (rec.points > prevBest) {
+            agg.bestPerTopicMode.set(tmKey, rec.points);
+        }
+    });
+
+    return Array.from(byUser.values()).map(agg => {
+        let sumBest = 0;
+        agg.bestPerTopicMode.forEach(v => { sumBest += v; });
+        return {
+            userId: agg.userId,
+            username: agg.username,
+            displayName: agg.displayName,
+            points: sumBest,
+            sessions: agg.sessions,
+            accuracy: agg.sessions > 0 ? Math.round(agg.accSum / agg.sessions) : 0,
+            avgAcc: agg.sessions > 0 ? Math.round(agg.accSum / agg.sessions) : 0
+        };
+    }).sort((a, b) => {
+        if (b.points !== a.points) return b.points - a.points;
+        if (b.avgAcc !== a.avgAcc) return b.avgAcc - a.avgAcc;
+        return b.sessions - a.sessions;
+    });
+}
+
+function renderLbUserAvatar(userId, fallbackName, sizeCls = 'w-9 h-9 text-xs', ringCls = '') {
+    const u = appUsers.find(x => x.id === userId);
+    const name = u?.displayName || fallbackName || 'Học viên';
+    const initial = name.charAt(0).toUpperCase();
+    if (u?.avatarUrl && (u.avatarUrl.startsWith('data:image/') || u.avatarUrl.startsWith('https://'))) {
+        return `<img src="${escapeHtml(u.avatarUrl)}" alt="Avatar" class="${sizeCls} rounded-full object-cover shrink-0 ${ringCls}">`;
+    }
+    return `<div class="${sizeCls} rounded-full bg-gradient-to-br from-brand-500 to-indigo-600 text-white font-extrabold flex items-center justify-center shrink-0 ${ringCls}">${escapeHtml(initial)}</div>`;
+}
+
+function renderRankBadgeHtml(rank) {
+    if (rank === 1) return `<span class="w-8 h-8 rounded-xl border lb-rank-1 font-black text-xs inline-flex items-center justify-center shrink-0 shadow-xs" title="Hạng 1"><i class="fa-solid fa-crown text-xs"></i></span>`;
+    if (rank === 2) return `<span class="w-8 h-8 rounded-xl border lb-rank-2 font-black text-xs inline-flex items-center justify-center shrink-0">2</span>`;
+    if (rank === 3) return `<span class="w-8 h-8 rounded-xl border lb-rank-3 font-black text-xs inline-flex items-center justify-center shrink-0">3</span>`;
+    return `<span class="w-8 h-8 rounded-xl bg-slate-100 text-slate-500 font-bold text-xs inline-flex items-center justify-center shrink-0">#${rank}</span>`;
+}
+
+function getAccBarColor(acc) {
+    if (acc >= 85) return 'bg-emerald-500';
+    if (acc >= 60) return 'bg-amber-500';
+    return 'bg-rose-500';
+}
+
+function renderLeaderboardRowsHtml(ranked, isGlobal = false, limit = 15, compact = false) {
+    if (!ranked || ranked.length === 0) {
+        return `
+            <div class="py-10 px-5 rounded-3xl bg-slate-50 border border-dashed border-slate-200 text-center">
+                <div class="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200/70 text-amber-500 flex items-center justify-center text-2xl mx-auto mb-3">
+                    <i class="fa-solid fa-trophy"></i>
+                </div>
+                <p class="text-sm sm:text-base font-extrabold text-slate-800">Bảng xếp hạng đang chờ người đầu tiên!</p>
+                <p class="text-xs text-slate-500 mt-1 max-w-sm mx-auto">Hoàn thành một lượt ôn tập đủ bộ từ để ghi tên lên vị trí <b>Top 1</b> và nhận vương miện vinh danh.</p>
+            </div>
+        `;
+    }
+
+    const topSlice = ranked.slice(0, limit);
+    const myRankIdx = currentUser ? ranked.findIndex(r => r.userId === currentUser.id) : -1;
+
+    // 1. Thẻ vị trí hiện tại của chính bạn (Your Rank Card)
+    let myCardHtml = '';
+    if (currentUser && myRankIdx >= 0) {
+        const me = ranked[myRankIdx];
+        const myRank = myRankIdx + 1;
+        let gapMsg = '';
+        if (myRank === 1) {
+            gapMsg = '<span class="text-amber-600 font-bold"><i class="fa-solid fa-crown mr-1"></i>Bạn đang giữ ngôi Top 1!</span>';
+        } else {
+            const above = ranked[myRankIdx - 1];
+            const aboveUser = appUsers.find(x => x.id === above.userId);
+            const aboveName = aboveUser?.displayName || above.displayName || 'Top ' + (myRank - 1);
+            const diff = Math.max(1, above.points - me.points + 1);
+            gapMsg = `Cần thêm <b class="text-brand-600">+${diff.toLocaleString('vi-VN')} đ</b> để vượt <b>${escapeHtml(aboveName)}</b> (#${myRank - 1})`;
+        }
+
+        myCardHtml = `
+            <div class="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-brand-50 via-white to-indigo-50/70 border border-brand-200/90 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    ${renderRankBadgeHtml(myRank)}
+                    <div class="min-w-0">
+                        <div class="text-xs sm:text-sm font-extrabold text-slate-900">
+                            Thứ hạng của bạn: <span class="text-brand-600">#${myRank}</span> <span class="text-slate-400 font-semibold">/ ${ranked.length}</span>
+                        </div>
+                        <div class="text-[11px] text-slate-600 mt-0.5">${gapMsg}</div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <span class="px-3 py-1 rounded-xl bg-amber-100/90 text-amber-800 font-black font-mono text-xs sm:text-sm">
+                        ${me.points.toLocaleString('vi-VN')} đ
+                    </span>
+                </div>
+            </div>
+        `;
+    }
+
+    // 2. Bục vinh danh Top 3 dạng bậc thang (Podium)
+    let podiumHtml = '';
+    if (!compact && topSlice.length >= 2) {
+        const slots = topSlice.length >= 3
+            ? [{ idx: 1, rank: 2, pedH: 'h-12', avSize: 'w-12 h-12 text-sm', ring: 'ring-2 ring-slate-400' },
+               { idx: 0, rank: 1, pedH: 'h-16', avSize: 'w-14 h-14 text-base', ring: 'ring-4 ring-amber-400' },
+               { idx: 2, rank: 3, pedH: 'h-9',  avSize: 'w-11 h-11 text-sm', ring: 'ring-2 ring-orange-400' }]
+            : [{ idx: 0, rank: 1, pedH: 'h-14', avSize: 'w-14 h-14 text-base', ring: 'ring-4 ring-amber-400' },
+               { idx: 1, rank: 2, pedH: 'h-10', avSize: 'w-12 h-12 text-sm', ring: 'ring-2 ring-slate-400' }];
+
+        podiumHtml = `
+            <div class="grid ${topSlice.length >= 3 ? 'grid-cols-3' : 'grid-cols-2 max-w-md mx-auto'} gap-2.5 sm:gap-3 items-end pt-3">
+                ${slots.map(s => {
+                    const row = topSlice[s.idx];
+                    const u = appUsers.find(x => x.id === row.userId);
+                    const name = u?.displayName || row.displayName || row.username || 'Học viên';
+                    const isMe = currentUser && row.userId === currentUser.id;
+                    return `
+                        <div class="lb-podium-card lb-podium-${s.rank} overflow-hidden flex flex-col items-center text-center">
+                            <div class="px-2.5 pt-3.5 pb-2.5 w-full flex flex-col items-center">
+                                ${s.rank === 1 ? '<div class="text-amber-500 text-base mb-1 animate-bounce"><i class="fa-solid fa-crown"></i></div>' : '<div class="h-3"></div>'}
+                                <div class="relative mb-2">
+                                    ${renderLbUserAvatar(row.userId, name, s.avSize, s.ring)}
+                                    <span class="absolute -bottom-1 -right-1 w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center border border-white shadow-xs lb-podium-pedestal-${s.rank}">${s.rank}</span>
+                                </div>
+                                <button type="button" onclick="closeModal('leaderboard-modal'); openAuthorProfile('${escapeJs(row.userId)}', '${escapeJs(name)}')" class="text-xs sm:text-sm font-extrabold text-slate-900 hover:text-brand-600 hover:underline truncate max-w-full">
+                                    ${escapeHtml(name)}
+                                </button>
+                                ${isMe ? '<span class="mt-0.5 px-1.5 py-0.2 rounded bg-brand-600 text-white text-[9px] font-bold">Bạn</span>' : ''}
+                                <div class="mt-1.5 text-[11px] font-semibold text-slate-600">
+                                    ${isGlobal ? `${row.avgAcc}% · ${row.sessions} lượt` : `${row.accuracy}% · ${formatDurationShort(row.durationSec)}`}
+                                </div>
+                            </div>
+                            <div class="w-full ${s.pedH} lb-podium-pedestal-${s.rank} flex flex-col items-center justify-center px-2">
+                                <div class="text-xs sm:text-sm font-black font-mono leading-tight">${row.points.toLocaleString('vi-VN')} đ</div>
+                                <div class="text-[10px] opacity-90 font-bold uppercase tracking-wider">Hạng ${s.rank}</div>
+                            </div>
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+        `;
+    }
+
+    // 3. Bảng danh sách chi tiết từng học viên
+    const tableRowsHtml = topSlice.map((row, idx) => {
+        const rank = idx + 1;
+        const isMe = currentUser && row.userId === currentUser.id;
+        const u = appUsers.find(x => x.id === row.userId);
+        const name = u?.displayName || row.displayName || row.username || 'Học viên';
+        const acc = isGlobal ? row.avgAcc : row.accuracy;
+        const barColor = getAccBarColor(acc);
+
+        return `
+            <div class="px-3.5 py-3 rounded-2xl border flex items-center justify-between gap-3 transition-all ${isMe ? 'bg-brand-50/85 border-brand-300 shadow-xs' : 'bg-white border-slate-200/80 hover:border-slate-300 hover:bg-slate-50/60'}">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                    ${renderRankBadgeHtml(rank)}
+                    ${renderLbUserAvatar(row.userId, name, 'w-9 h-9 text-xs')}
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <button type="button" onclick="closeModal('leaderboard-modal'); openAuthorProfile('${escapeJs(row.userId)}', '${escapeJs(name)}')" class="text-xs sm:text-sm font-extrabold text-slate-900 hover:text-brand-600 hover:underline truncate max-w-[160px] sm:max-w-[220px]">
+                                ${escapeHtml(name)}
+                            </button>
+                            ${isMe ? '<span class="px-1.5 py-0.5 rounded-md bg-brand-600 text-white text-[10px] font-bold shrink-0">Bạn</span>' : ''}
+                            ${!isGlobal ? `<span class="px-2 py-0.5 rounded-md border text-[10px] font-bold shrink-0 ${getReviewModeBadgeStyle(row.modeKey)}">${escapeHtml(getReviewModeShortLabel(row.modeKey, row.mode))}</span>` : ''}
+                        </div>
+                        <div class="mt-1 flex items-center gap-2.5 text-[11px] text-slate-500">
+                            <div class="flex items-center gap-1.5">
+                                <div class="w-14 h-1.5 bg-slate-200/80 rounded-full overflow-hidden">
+                                    <div class="h-full ${barColor} rounded-full" style="width: ${Math.min(100, Math.max(0, acc))}%"></div>
+                                </div>
+                                <span class="font-bold text-slate-700">${acc}%</span>
+                            </div>
+                            ${isGlobal
+                                ? `<span>·</span><span><i class="fa-solid fa-fire text-amber-500 mr-0.5"></i>${row.sessions} lượt ôn</span>`
+                                : `<span>·</span><span>${row.score}/${row.total} câu</span><span>·</span><span class="font-mono"><i class="fa-regular fa-clock mr-0.5"></i>${formatDurationShort(row.durationSec)}</span>`}
+                        </div>
+                    </div>
+                </div>
+                <div class="text-right shrink-0">
+                    <div class="px-2.5 py-1 rounded-xl ${rank === 1 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-800'} text-xs sm:text-sm font-black font-mono">
+                        ${row.points.toLocaleString('vi-VN')} đ
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    return `
+        <div class="space-y-4">
+            ${myCardHtml}
+            ${podiumHtml}
+            <div class="space-y-2">
+                ${tableRowsHtml}
+            </div>
+        </div>
+    `;
+}
+
+function renderInlineTopicLeaderboard(containerId, topicId, modeKey = 'all', latestEntry = null) {
+    const box = document.getElementById(containerId);
+    if (!box || !topicId) return;
+
+    const ranked = computeTopicLeaderboard(topicId, modeKey, 'all');
+    const noteBadge = (latestEntry && latestEntry.isFullRun === false)
+        ? `<span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 text-[11px] font-semibold">Lượt ôn từ sai không ghi đè kỷ lục</span>`
+        : '';
+
+    box.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+            <div class="flex items-center gap-2 flex-wrap">
+                <span class="w-7 h-7 rounded-lg bg-amber-100 text-amber-600 inline-flex items-center justify-center text-xs"><i class="fa-solid fa-ranking-star"></i></span>
+                <h4 class="text-sm font-extrabold text-slate-900">Bảng Xếp Hạng · ${escapeHtml(getReviewModeShortLabel(modeKey))}</h4>
+                ${noteBadge}
+            </div>
+            <button type="button" onclick="openLeaderboardModal('topic', '${escapeJs(topicId)}', '${escapeJs(modeKey)}')" class="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/80 text-xs font-bold transition-all">
+                Mở BXH đầy đủ <i class="fa-solid fa-arrow-up-right-from-square text-[10px] ml-1"></i>
+            </button>
+        </div>
+        ${renderLeaderboardRowsHtml(ranked, false, 5, false)}
+    `;
+}
+
+window.openFillLeaderboard = function() {
+    const mk = fwState.mode === 'en-to-vi' ? 'fill-meaning' : 'fill';
+    openLeaderboardModal('topic', currentTopicId, mk);
+};
+
+window.openLeaderboardModal = function(scope = 'global', topicId = null, modeFilter = 'all') {
+    const resolvedTopicId = topicId || currentTopicId || null;
+    lbModalState = {
+        scope: (scope === 'topic' && resolvedTopicId) ? 'topic' : 'global',
+        topicId: resolvedTopicId,
+        modeFilter: modeFilter || 'all',
+        period: lbModalState.period || 'all'
+    };
+    const modal = document.getElementById('leaderboard-modal');
+    if (modal) modal.classList.remove('hidden');
+    renderLeaderboardModalBody();
+};
+
+window.switchLeaderboardScope = function(scope) {
+    if (scope === 'topic' && !lbModalState.topicId) {
+        showToast('Hãy mở một chủ đề trước để xem bảng xếp hạng riêng của chủ đề đó!', 'info');
+        return;
+    }
+    lbModalState.scope = scope;
+    renderLeaderboardModalBody();
+};
+
+window.setLeaderboardModeFilter = function(modeKey) {
+    lbModalState.modeFilter = modeKey || 'all';
+    renderLeaderboardModalBody();
+};
+
+window.setLeaderboardPeriodFilter = function(period) {
+    lbModalState.period = period || 'all';
+    renderLeaderboardModalBody();
+};
+
+function renderLeaderboardModalBody() {
+    const body = document.getElementById('lb-modal-body');
+    const titleEl = document.getElementById('lb-modal-title');
+    const subEl = document.getElementById('lb-modal-subtitle');
+    const totalEl = document.getElementById('lb-total-players');
+    const btnTopic = document.getElementById('lb-scope-topic');
+    const btnGlobal = document.getElementById('lb-scope-global');
+    if (!body) return;
+
+    const hasTopic = Boolean(lbModalState.topicId);
+    if (btnTopic) {
+        btnTopic.className = (lbModalState.scope === 'topic'
+            ? 'px-3.5 py-1.5 rounded-lg transition-all bg-white text-slate-900 shadow-sm'
+            : 'px-3.5 py-1.5 rounded-lg transition-all text-blue-100 hover:bg-white/10') + (hasTopic ? '' : ' hidden');
+    }
+    if (btnGlobal) {
+        btnGlobal.className = lbModalState.scope === 'global'
+            ? 'px-3.5 py-1.5 rounded-lg transition-all bg-white text-slate-900 shadow-sm'
+            : 'px-3.5 py-1.5 rounded-lg transition-all text-blue-100 hover:bg-white/10';
+    }
+
+    document.querySelectorAll('.lb-period-btn').forEach(btn => {
+        const isAct = btn.getAttribute('data-lbperiod') === lbModalState.period;
+        btn.className = isAct
+            ? 'lb-period-btn px-2.5 py-1 rounded-lg transition-all bg-amber-400 text-slate-950 font-extrabold shadow-xs'
+            : 'lb-period-btn px-2.5 py-1 rounded-lg transition-all text-blue-100 hover:bg-white/10';
+    });
+
+    document.querySelectorAll('.lb-mode-btn').forEach(btn => {
+        const isAct = btn.getAttribute('data-lbmode') === lbModalState.modeFilter;
+        btn.className = isAct
+            ? 'lb-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-brand-600 text-white shadow-xs'
+            : 'lb-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-white border border-slate-200 text-slate-600 hover:bg-slate-100';
+    });
+
+    let ranked = [];
+    if (lbModalState.scope === 'topic' && lbModalState.topicId) {
+        const topic = appTopics.find(t => t.id === lbModalState.topicId);
+        if (titleEl) titleEl.textContent = `BXH · ${topic ? topic.title : 'Chủ đề'}`;
+        if (subEl) subEl.textContent = 'Điểm = 100đ/câu đúng + Thưởng chính xác (100đ) + Thưởng tốc độ (150đ)';
+        ranked = computeTopicLeaderboard(lbModalState.topicId, lbModalState.modeFilter, lbModalState.period);
+        body.innerHTML = renderLeaderboardRowsHtml(ranked, false, 25, false);
+    } else {
+        if (titleEl) titleEl.textContent = 'Bảng Xếp Hạng Toàn Hệ Thống';
+        if (subEl) subEl.textContent = 'Tổng điểm kỷ lục cao nhất đạt được qua các chủ đề & chế độ ôn tập';
+        ranked = computeGlobalLeaderboard(lbModalState.modeFilter, lbModalState.period);
+        body.innerHTML = renderLeaderboardRowsHtml(ranked, true, 30, false);
+    }
+
+    if (totalEl) totalEl.textContent = `${ranked.length} học viên`;
+}
+
+function refreshVisibleLeaderboards() {
+    const lbModal = document.getElementById('leaderboard-modal');
+    if (lbModal && !lbModal.classList.contains('hidden')) {
+        renderLeaderboardModalBody();
+    }
+    if (currentView === 'matching' && !document.getElementById('mt-summary-box')?.classList.contains('hidden')) {
+        renderInlineTopicLeaderboard('mt-leaderboard-box', currentTopicId, 'matching');
+    } else if (currentView === 'fill' && !document.getElementById('fw-summary-container')?.classList.contains('hidden')) {
+        const mk = fwState.mode === 'en-to-vi' ? 'fill-meaning' : 'fill';
+        renderInlineTopicLeaderboard('fw-leaderboard-box', currentTopicId, mk);
+    }
+}
+
 // Start App (an toàn cho cả trường hợp DOM đã tải xong trước khi ES module chạy)
 function bootVocaFlowApp() {
     initTheme();
     loadMusicPrefs();
+    loadSfxPrefs();
     autoStartChillMusicIfEnabled();
     initApp();
 }
