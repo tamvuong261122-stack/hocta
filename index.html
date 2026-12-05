@@ -464,6 +464,366 @@
             background-color: rgba(250, 204, 21, 0.28) !important;
             color: #fef08a !important;
         }
+
+        /* ==================== RULE RICH TEXT EDITOR & CONTENT ==================== */
+        .rule-rich-content {
+            line-height: 1.75;
+            font-size: 0.95rem;
+            counter-reset: rule-sec;
+        }
+        .rule-rich-content h3 {
+            display: flex;
+            align-items: center;
+            gap: 0.625rem;
+            font-size: 1rem;
+            font-weight: 800;
+            margin: 1.4rem 0 0.75rem;
+            color: #0f172a;
+        }
+        .rule-rich-content h3:first-child {
+            margin-top: 0;
+        }
+        .rule-rich-content h3::before {
+            counter-increment: rule-sec;
+            content: counter(rule-sec);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 1.5rem;
+            height: 1.5rem;
+            border-radius: 0.5rem;
+            background-color: #2563eb;
+            color: #ffffff;
+            font-size: 0.75rem;
+            font-weight: 800;
+            flex-shrink: 0;
+        }
+        .rule-rich-content p {
+            margin-bottom: 0.65rem;
+        }
+        .rule-rich-content ul {
+            list-style-type: disc;
+            padding-left: 1.5rem;
+            margin-bottom: 0.85rem;
+        }
+        .rule-rich-content ul li {
+            margin-bottom: 0.3rem;
+        }
+        .rule-rich-content ol {
+            list-style-type: decimal;
+            padding-left: 1.5rem;
+            margin-bottom: 0.85rem;
+        }
+        .rule-rich-content table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            margin: 0.75rem 0 1.25rem;
+            font-size: 0.92rem;
+            border: 1px solid #e2e8f0;
+            border-radius: 1rem;
+            overflow: hidden;
+            background-color: #ffffff;
+        }
+        .rule-rich-content th,
+        .rule-rich-content td {
+            border-bottom: 1px solid #e2e8f0;
+            border-right: 1px solid #e2e8f0;
+            padding: 0.85rem 1rem;
+            text-align: left;
+            vertical-align: top;
+        }
+        .rule-rich-content th:last-child,
+        .rule-rich-content td:last-child {
+            border-right: none;
+        }
+        .rule-rich-content tbody tr:last-child td {
+            border-bottom: none;
+        }
+        .rule-rich-content tbody tr:nth-child(even) {
+            background-color: rgba(248, 250, 252, 0.55);
+        }
+        .rule-rich-content th {
+            background-color: rgba(241, 245, 249, 0.85);
+            color: #334155;
+            font-size: 0.75rem;
+            font-weight: 800;
+        }
+        /* 3-column Audio Example Cards (matches original layout) */
+        .rule-examples-grid {
+            display: grid;
+            grid-template-columns: repeat(1, minmax(0, 1fr));
+            gap: 0.65rem;
+            margin: 0.75rem 0 1.25rem;
+        }
+        @media (min-width: 640px) {
+            .rule-examples-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (min-width: 1024px) {
+            .rule-examples-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        }
+        .rule-example-card {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0.75rem 0.9rem;
+            border-radius: 1rem;
+            background-color: rgba(248, 250, 252, 0.75);
+            border: 1px solid rgba(226, 232, 240, 0.9);
+            transition: all 0.15s ease;
+            cursor: pointer;
+        }
+        .rule-ex-del-btn {
+            display: none;
+            position: absolute;
+            top: -0.45rem;
+            right: -0.45rem;
+            width: 1.45rem;
+            height: 1.45rem;
+            border-radius: 9999px;
+            background-color: #ef4444;
+            color: #ffffff;
+            border: 2px solid #ffffff;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.65rem;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(239, 68, 68, 0.35);
+            transition: transform 0.15s ease, background-color 0.15s ease;
+            z-index: 5;
+        }
+        .rule-ex-del-btn:hover {
+            background-color: #dc2626;
+            transform: scale(1.1);
+        }
+        #re-rich-editor .rule-ex-del-btn {
+            display: inline-flex;
+        }
+        #re-rich-editor .rule-example-card {
+            cursor: text;
+        }
+        #re-rich-editor .rule-example-card .rule-ex-icon {
+            cursor: pointer;
+        }
+        .rule-example-card:hover {
+            background-color: #eff6ff;
+            border-color: #93c5fd;
+        }
+        .rule-example-card .rule-ex-icon {
+            width: 2rem;
+            height: 2rem;
+            border-radius: 0.75rem;
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            color: #2563eb;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            font-size: 0.75rem;
+            transition: all 0.15s ease;
+        }
+        .rule-example-card:hover .rule-ex-icon {
+            background-color: #2563eb;
+            border-color: #2563eb;
+            color: #ffffff;
+        }
+        .rule-example-card .rule-ex-body {
+            min-width: 0;
+            flex: 1;
+            line-height: 1.35;
+        }
+        .rule-example-card .rule-ex-main {
+            display: block;
+            font-weight: 800;
+            color: #0f172a;
+            font-size: 0.9375rem;
+        }
+        .rule-example-card .rule-ex-sub {
+            display: block;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: #2563eb;
+            margin-top: 0.1rem;
+        }
+        .rule-example-card .rule-ex-note {
+            display: block;
+            font-size: 0.75rem;
+            color: #64748b;
+            margin-top: 0.1rem;
+        }
+        .rule-editor-area:focus {
+            outline: none;
+        }
+        .editor-tool-btn {
+            padding: 0.35rem 0.55rem;
+            border-radius: 0.5rem;
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: #334155;
+            transition: all 0.15s;
+        }
+        .editor-tool-btn:hover {
+            background-color: #e2e8f0;
+            color: #0f172a;
+        }
+        html.dark .rule-rich-content h3 { color: #f8fafc !important; }
+        html.dark .rule-rich-content table {
+            background-color: #111827 !important;
+            border-color: #243247 !important;
+        }
+        html.dark .rule-rich-content th,
+        html.dark .rule-rich-content td { border-color: #243247 !important; }
+        html.dark .rule-rich-content th {
+            background-color: #1e293b !important;
+            color: #cbd5e1 !important;
+        }
+        html.dark .rule-rich-content tbody tr:nth-child(even) {
+            background-color: rgba(30, 41, 59, 0.4) !important;
+        }
+        html.dark .rule-example-card {
+            background-color: #162033 !important;
+            border-color: #243247 !important;
+        }
+        html.dark .rule-example-card:hover {
+            background-color: rgba(37, 99, 235, 0.2) !important;
+            border-color: rgba(59, 130, 246, 0.45) !important;
+        }
+        html.dark .rule-example-card .rule-ex-icon {
+            background-color: #111827 !important;
+            border-color: #334155 !important;
+            color: #60a5fa !important;
+        }
+        html.dark .rule-example-card .rule-ex-main { color: #f8fafc !important; }
+        html.dark .rule-example-card .rule-ex-sub { color: #93c5fd !important; }
+        html.dark .rule-example-card .rule-ex-note { color: #94a3b8 !important; }
+        html.dark .editor-tool-btn { color: #cbd5e1 !important; }
+        html.dark .editor-tool-btn:hover {
+            background-color: #334155 !important;
+            color: #ffffff !important;
+        }
+        .rule-speak-chip {
+            display: inline-flex !important;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.28rem 0.68rem;
+            margin: 0.15rem 0.22rem 0.15rem 0;
+            border-radius: 0.75rem;
+            background-color: #eff6ff !important;
+            border: 1px solid #dbeafe !important;
+            color: #1d4ed8 !important;
+            font-size: 0.82rem;
+            font-weight: 600;
+            line-height: 1.3;
+            cursor: pointer;
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+            vertical-align: middle;
+            user-select: none;
+        }
+        .rule-speak-chip:hover {
+            background-color: #2563eb !important;
+            border-color: #2563eb !important;
+            color: #ffffff !important;
+        }
+        .rule-speak-chip i {
+            font-size: 0.72rem;
+            color: #3b82f6;
+            transition: color 0.15s ease;
+        }
+        .rule-speak-chip:hover i {
+            color: #ffffff !important;
+        }
+        #re-rich-editor .rule-speak-chip {
+            user-select: text !important;
+            -webkit-user-select: text !important;
+            cursor: text;
+        }
+        #re-rich-editor .rule-speak-chip i {
+            cursor: pointer;
+            user-select: none;
+        }
+        .rule-callout-box {
+            padding: 0.85rem 1rem;
+            margin: 0.75rem 0;
+            border-radius: 0.85rem;
+            background-color: #f0f9ff;
+            border-left: 4px solid #2563eb;
+            color: #0f172a;
+        }
+        .rule-soft-box {
+            margin: 0.75rem 0 1.1rem;
+            padding: 1rem 1.25rem;
+            border-radius: 1rem;
+            background-color: rgba(248, 250, 252, 0.85);
+            border: 1px solid rgba(226, 232, 240, 0.85);
+            color: #334155;
+        }
+        .rule-soft-box > ul {
+            list-style: none !important;
+            padding-left: 0 !important;
+            margin: 0 !important;
+        }
+        .rule-soft-box > ul > li {
+            position: relative;
+            padding-left: 1.55rem;
+            margin-bottom: 0.55rem;
+            line-height: 1.65;
+        }
+        .rule-soft-box > ul > li:last-child {
+            margin-bottom: 0;
+        }
+        .rule-soft-box > ul > li::before {
+            content: "\f00c";
+            font-family: "Font Awesome 6 Free";
+            font-weight: 900;
+            position: absolute;
+            left: 0;
+            top: 0.25rem;
+            color: #3b82f6;
+            font-size: 0.75rem;
+        }
+        .rule-soft-box > p:last-child {
+            margin-bottom: 0;
+        }
+        .rule-soft-box .rule-warn-item {
+            padding: 0.85rem 1rem;
+            margin-top: 0.65rem;
+            border-radius: 0.75rem;
+            background-color: rgba(255, 241, 242, 0.9);
+            border: 1px solid rgba(254, 205, 211, 0.85);
+            color: #881337;
+            font-size: 0.92rem;
+            line-height: 1.6;
+        }
+        html.dark .rule-speak-chip {
+            background-color: rgba(37, 99, 235, 0.24) !important;
+            border-color: rgba(59, 130, 246, 0.45) !important;
+            color: #93c5fd !important;
+        }
+        html.dark .rule-speak-chip:hover {
+            background-color: #2563eb !important;
+            color: #ffffff !important;
+        }
+        html.dark .rule-callout-box {
+            background-color: rgba(37, 99, 235, 0.16) !important;
+            border-left-color: #60a5fa !important;
+            color: #e2e8f0 !important;
+        }
+        html.dark .rule-soft-box {
+            background-color: #162033 !important;
+            border-color: #243247 !important;
+            color: #cbd5e1 !important;
+        }
+        html.dark .rule-soft-box > ul > li::before {
+            color: #60a5fa !important;
+        }
+        html.dark .rule-soft-box .rule-warn-item {
+            background-color: rgba(244, 63, 94, 0.16) !important;
+            border-color: rgba(244, 63, 94, 0.38) !important;
+            color: #fda4af !important;
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col bg-slate-50 text-slate-800 antialiased">
@@ -652,7 +1012,7 @@
         </header>
 
         <!-- Main Content Container -->
-        <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <main id="app-main" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 transition-all">
 
             <!-- ========== VIEW 1: MY TOPICS ========== -->
             <section id="view-my-topics" class="app-view hidden animate-fade-in">
@@ -747,6 +1107,9 @@
                             </button>
                             <button id="detail-edit-topic-btn" onclick="openTopicModal(currentTopicId)" class="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition-all flex items-center gap-1.5">
                                 <i class="fa-solid fa-pen"></i> Sửa
+                            </button>
+                            <button id="detail-delete-topic-btn" onclick="confirmDeleteTopic(currentTopicId)" class="hidden px-3.5 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 text-sm font-semibold rounded-xl transition-all flex items-center gap-1.5">
+                                <i class="fa-solid fa-trash"></i> Xóa chủ đề
                             </button>
                             <button id="detail-clone-btn" onclick="cloneTopic(currentTopicId)" class="hidden px-3.5 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-sm font-semibold rounded-xl transition-all flex items-center gap-1.5">
                                 <i class="fa-solid fa-copy"></i> Lưu bản sao về máy
@@ -1207,6 +1570,253 @@
                 <div id="rules-root"></div>
             </section>
 
+            <!-- ========== VIEW 7B-EDIT: FULL-PAGE RULE EDITOR (WORD-LIKE + LIVE PREVIEW) ========== -->
+            <section id="view-rule-editor" class="app-view hidden animate-fade-in">
+                <!-- Sticky Top Bar + Sticky Word-like Formatting Toolbar -->
+                <div id="re-sticky-header" class="sticky top-[68px] z-20 bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/80 shadow-md px-4 sm:px-5 py-3 mb-5 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <button type="button" onclick="closeRuleEditorPage()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 shrink-0">
+                                <i class="fa-solid fa-arrow-left"></i> Quay lại
+                            </button>
+                            <h2 id="rule-editor-modal-title" class="text-base sm:text-lg font-extrabold text-slate-900 truncate flex items-center gap-2">
+                                <i class="fa-solid fa-pen-ruler text-brand-600"></i> Soạn thảo Quy tắc
+                            </h2>
+                        </div>
+
+                        <!-- Layout Switcher -->
+                        <div class="inline-flex items-center p-1 rounded-xl bg-slate-100 text-xs font-bold">
+                            <button type="button" id="re-layout-split" onclick="setRuleEditorLayout('split')" class="px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5">
+                                <i class="fa-solid fa-table-columns"></i> <span class="hidden sm:inline">Soạn + Xem trực tiếp</span><span class="sm:hidden">Chia đôi</span>
+                            </button>
+                            <button type="button" id="re-layout-editor" onclick="setRuleEditorLayout('editor')" class="px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5">
+                                <i class="fa-solid fa-pen-to-square"></i> <span>Chỉ soạn</span>
+                            </button>
+                            <button type="button" id="re-layout-preview" onclick="setRuleEditorLayout('preview')" class="px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5">
+                                <i class="fa-solid fa-eye"></i> <span>Xem trước</span>
+                            </button>
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            <button type="button" id="re-btn-reset-default" onclick="resetRuleEditorToDefault()" class="hidden px-3 py-2 rounded-xl text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 transition-all items-center gap-1.5" title="Khôi phục lại định dạng chuẩn ban đầu của bài này">
+                                <i class="fa-solid fa-rotate-left"></i> <span class="hidden md:inline">Khôi phục gốc</span>
+                            </button>
+                            <button type="button" onclick="closeRuleEditorPage()" class="hidden sm:inline-flex px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-100">Hủy</button>
+                            <button type="submit" form="rule-editor-form" class="px-4 sm:px-5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition-all flex items-center gap-2">
+                                <i class="fa-solid fa-floppy-disk"></i> Lưu quy tắc
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Thanh công cụ chỉnh sửa cố định trên cùng, chạy theo khi cuộn chuột -->
+                    <div id="re-sticky-toolbar" class="flex flex-wrap items-center gap-1 pt-2.5 border-t border-slate-100">
+                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('undo')" class="editor-tool-btn" title="Hoàn tác (Ctrl+Z)"><i class="fa-solid fa-rotate-left"></i></button>
+                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('redo')" class="editor-tool-btn" title="Làm lại (Ctrl+Y)"><i class="fa-solid fa-rotate-right"></i></button>
+
+                        <span class="w-px h-5 bg-slate-300 mx-0.5"></span>
+
+                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('bold')" class="editor-tool-btn" title="In đậm (Ctrl+B)"><i class="fa-solid fa-bold"></i></button>
+                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('italic')" class="editor-tool-btn" title="In nghiêng (Ctrl+I)"><i class="fa-solid fa-italic"></i></button>
+                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('underline')" class="editor-tool-btn" title="Gạch chân (Ctrl+U)"><i class="fa-solid fa-underline"></i></button>
+                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('strikeThrough')" class="editor-tool-btn" title="Gạch ngang"><i class="fa-solid fa-strikethrough"></i></button>
+
+                        <span class="w-px h-5 bg-slate-300 mx-0.5"></span>
+
+                        <select onchange="execRuleCmd('formatBlock', this.value); this.selectedIndex=0;" class="px-2 py-1 rounded-lg border border-slate-200 text-xs font-semibold bg-white">
+                            <option value="">Kiểu chữ</option>
+                            <option value="H3">Tiêu đề mục (H3)</option>
+                            <option value="P">Đoạn văn thường</option>
+                        </select>
+
+                        <select onchange="execRuleCmd('fontSize', this.value); this.selectedIndex=0;" class="px-2 py-1 rounded-lg border border-slate-200 text-xs font-semibold bg-white">
+                            <option value="">Cỡ chữ</option>
+                            <option value="2">Nhỏ</option>
+                            <option value="3">Bình thường</option>
+                            <option value="4">Hơi lớn</option>
+                            <option value="5">Lớn</option>
+                            <option value="6">Rất lớn</option>
+                        </select>
+
+                        <span class="w-px h-5 bg-slate-300 mx-0.5"></span>
+
+                        <!-- Màu chữ nhanh + Color Picker -->
+                        <div class="inline-flex items-center gap-1 px-1">
+                            <button type="button" onmousedown="event.preventDefault(); execRuleCmd('foreColor', '#dc2626')" class="w-4 h-4 rounded-full bg-red-600 border border-white shadow-xs" title="Chữ đỏ"></button>
+                            <button type="button" onmousedown="event.preventDefault(); execRuleCmd('foreColor', '#2563eb')" class="w-4 h-4 rounded-full bg-blue-600 border border-white shadow-xs" title="Chữ xanh dương"></button>
+                            <button type="button" onmousedown="event.preventDefault(); execRuleCmd('foreColor', '#059669')" class="w-4 h-4 rounded-full bg-emerald-600 border border-white shadow-xs" title="Chữ xanh lá"></button>
+                            <button type="button" onmousedown="event.preventDefault(); execRuleCmd('foreColor', '#d97706')" class="w-4 h-4 rounded-full bg-amber-600 border border-white shadow-xs" title="Chữ cam"></button>
+                            <button type="button" onmousedown="event.preventDefault(); execRuleCmd('foreColor', '#7c3aed')" class="w-4 h-4 rounded-full bg-violet-600 border border-white shadow-xs" title="Chữ tím"></button>
+                            <label class="editor-tool-btn cursor-pointer inline-flex items-center gap-1 ml-0.5" title="Chọn màu chữ tùy ý">
+                                <i class="fa-solid fa-font text-rose-600"></i>
+                                <input type="color" value="#dc2626" onchange="execRuleCmd('foreColor', this.value)" class="w-4 h-4 border-0 p-0 bg-transparent cursor-pointer">
+                            </label>
+                            <label class="editor-tool-btn cursor-pointer inline-flex items-center gap-1" title="Tô màu nền chữ (Highlight)">
+                                <i class="fa-solid fa-highlighter text-amber-500"></i>
+                                <input type="color" value="#fef08a" onchange="execRuleCmd('hiliteColor', this.value)" class="w-4 h-4 border-0 p-0 bg-transparent cursor-pointer">
+                            </label>
+                        </div>
+
+                        <span class="w-px h-5 bg-slate-300 mx-0.5"></span>
+
+                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('insertUnorderedList')" class="editor-tool-btn" title="Danh sách chấm"><i class="fa-solid fa-list-ul"></i></button>
+                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('insertOrderedList')" class="editor-tool-btn" title="Danh sách số"><i class="fa-solid fa-list-ol"></i></button>
+                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('justifyLeft')" class="editor-tool-btn" title="Căn trái"><i class="fa-solid fa-align-left"></i></button>
+                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('justifyCenter')" class="editor-tool-btn" title="Căn giữa"><i class="fa-solid fa-align-center"></i></button>
+                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('justifyRight')" class="editor-tool-btn" title="Căn phải"><i class="fa-solid fa-align-right"></i></button>
+
+                        <span class="w-px h-5 bg-slate-300 mx-0.5"></span>
+
+                        <!-- Công cụ Gắn phát âm (Bật/Tắt) -->
+                        <button type="button" onmousedown="event.preventDefault(); wrapSelectionWithSpeakChip()" class="editor-tool-btn bg-emerald-50 text-emerald-700 border border-emerald-200/90" title="Tô đen từ rồi bấm 1 lần để gắn phát âm; tô lại rồi bấm lần nữa để tắt">
+                            <i class="fa-solid fa-volume-high mr-1"></i>Gắn phát âm
+                        </button>
+
+                        <!-- Công cụ Tạo / Gộp 2-3 dòng thành Thẻ nghe (có nút X để xóa từng thẻ) -->
+                        <button type="button" onmousedown="event.preventDefault(); openOrConvertSpeakCard()" class="editor-tool-btn bg-indigo-50 text-indigo-700 border border-indigo-200/90" title="Bôi đen 2-3 dòng rồi bấm để gộp thành 1 thẻ nghe (chỉ đọc dòng 1), hoặc bấm khi không bôi đen để nhập nhanh">
+                            <i class="fa-solid fa-id-card mr-1"></i>Thẻ nghe 3 dòng
+                        </button>
+
+                        <!-- Khung mờ (nền xám nhạt bo tròn + dấu tích xanh) -->
+                        <button type="button" onmousedown="event.preventDefault(); toggleRuleSoftBox()" class="editor-tool-btn bg-slate-100 text-slate-700 border border-slate-300/80" title="Tạo khung mờ bo tròn như mẫu (bôi đen chữ rồi bấm để bọc khung; bấm lại khi chuột trong khung để bỏ khung)">
+                            <i class="fa-regular fa-square mr-1"></i>Khung mờ
+                        </button>
+
+                        <!-- Khung chú ý -->
+                        <button type="button" onmousedown="event.preventDefault(); insertRuleCalloutBox()" class="editor-tool-btn bg-sky-50 text-sky-700 border border-sky-200/80" title="Chèn khung ghi chú nổi bật">
+                            <i class="fa-solid fa-note-sticky mr-1"></i>Khung chú ý
+                        </button>
+
+                        <!-- Tạo & Chỉnh sửa Bảng -->
+                        <button type="button" onclick="promptInsertRuleTable()" class="editor-tool-btn bg-brand-50 text-brand-700 border border-brand-200/80" title="Tạo bảng mới">
+                            <i class="fa-solid fa-table mr-1"></i>Tạo bảng
+                        </button>
+                        <button type="button" onmousedown="event.preventDefault(); modifyRuleTable('addRow')" class="editor-tool-btn" title="Thêm dòng vào bảng đang chọn">+Dòng</button>
+                        <button type="button" onmousedown="event.preventDefault(); modifyRuleTable('addCol')" class="editor-tool-btn" title="Thêm cột vào bảng đang chọn">+Cột</button>
+                        <button type="button" onmousedown="event.preventDefault(); modifyRuleTable('delRow')" class="editor-tool-btn text-rose-600" title="Xóa dòng đang chọn">-Dòng</button>
+                        <button type="button" onmousedown="event.preventDefault(); modifyRuleTable('delCol')" class="editor-tool-btn text-rose-600" title="Xóa cột đang chọn">-Cột</button>
+
+                        <span class="w-px h-5 bg-slate-300 mx-0.5"></span>
+                        <button type="button" onmousedown="event.preventDefault(); execRuleCmd('removeFormat')" class="editor-tool-btn" title="Xóa định dạng chữ"><i class="fa-solid fa-eraser"></i></button>
+                    </div>
+                </div>
+
+                <!-- Split Workspace Grid -->
+                <div id="re-workspace-grid" class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+                    <!-- LEFT PANE: WORD-LIKE EDITOR -->
+                    <div id="re-editor-pane" class="xl:col-span-6 space-y-5">
+                        <form id="rule-editor-form" onsubmit="handleSaveRule(event)" class="space-y-5">
+                            <input type="hidden" id="re-id">
+
+                            <!-- Card 1: Thông tin cơ bản -->
+                            <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-5 space-y-3.5">
+                                <div class="text-xs font-extrabold uppercase tracking-wider text-brand-700 flex items-center gap-1.5">
+                                    <i class="fa-solid fa-circle-info"></i> Thông tin bài học
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                                    <div class="sm:col-span-2">
+                                        <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Số TT</label>
+                                        <input id="re-num" type="text" oninput="updateRuleEditorPreview()" placeholder="12" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-mono">
+                                    </div>
+                                    <div class="sm:col-span-4">
+                                        <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Nhóm *</label>
+                                        <input id="re-group" type="text" list="re-group-list" required oninput="updateRuleEditorPreview()" placeholder="VD: Các thì, Từ loại..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                                        <datalist id="re-group-list">
+                                            <option value="Phát âm">
+                                            <option value="Từ loại">
+                                            <option value="Các thì">
+                                            <option value="Thêm -ing">
+                                            <option value="Ngữ pháp">
+                                        </datalist>
+                                    </div>
+                                    <div class="sm:col-span-6">
+                                        <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Tên mục lục *</label>
+                                        <input id="re-category" type="text" required oninput="updateRuleEditorPreview()" placeholder="VD: Quá khứ đơn" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                                    </div>
+                                    <div class="sm:col-span-7">
+                                        <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Tiêu đề bài học *</label>
+                                        <input id="re-title" type="text" required oninput="updateRuleEditorPreview()" placeholder="VD: Thì Quá Khứ Đơn (Past Simple)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-semibold">
+                                    </div>
+                                    <div class="sm:col-span-5">
+                                        <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Mô tả ngắn</label>
+                                        <input id="re-shortdesc" type="text" oninput="updateRuleEditorPreview()" placeholder="Tóm tắt ngắn ở mục lục..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm">
+                                    </div>
+                                    <div class="sm:col-span-12">
+                                        <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Mô tả mở đầu (hiện ngay dưới tiêu đề)</label>
+                                        <textarea id="re-summary" rows="2" oninput="updateRuleEditorPreview()" placeholder="Giải thích ngắn gọn khái niệm hoặc cách dùng chính..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"></textarea>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Card 2: Tóm tắt nhanh & Mẹo nhớ (bấm Enter xuống dòng như Word) -->
+                            <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-5 space-y-3.5">
+                                <div>
+                                    <label class="block text-xs font-extrabold text-brand-700 uppercase mb-1">
+                                        <i class="fa-solid fa-bookmark mr-1"></i> Tóm tắt nhanh (Bấm Enter để xuống dòng, mỗi dòng là 1 ý)
+                                    </label>
+                                    <textarea id="re-formula" rows="4" oninput="updateRuleEditorPreview()"
+                                        placeholder="Khẳng định: S + V2/ed + O&#10;Phủ định: S + didn't + Vo&#10;Câu hỏi: Did + S + Vo?"
+                                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-sm leading-relaxed"></textarea>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-extrabold text-amber-700 uppercase mb-1">
+                                        <i class="fa-solid fa-lightbulb mr-1"></i> Mẹo ghi nhớ (Tip)
+                                    </label>
+                                    <textarea id="re-tip" rows="2" oninput="updateRuleEditorPreview()"
+                                        placeholder="Nhập mẹo nhớ nhanh cho học viên (bỏ trống nếu không cần)..."
+                                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 outline-none text-sm leading-relaxed"></textarea>
+                                </div>
+                            </div>
+
+                            <!-- Card 3: Trình soạn thảo giống Word -->
+                            <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+                                <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/50">
+                                    <label class="text-xs font-extrabold text-slate-700 uppercase flex items-center gap-1.5">
+                                        <i class="fa-solid fa-file-word text-brand-600"></i> Nội dung chi tiết (Dùng thanh công cụ ở trên cùng)
+                                    </label>
+                                    <span class="text-[11px] text-slate-400">Tô chữ → <b>Gắn phát âm</b> (bấm lại để tắt) · Bấm dấu <b>×</b> đỏ để xóa thẻ 3 dòng</span>
+                                </div>
+
+                                <!-- Vùng soạn thảo rộng như trang Word -->
+                                <div id="re-rich-editor" contenteditable="true" oninput="onRuleRichEditorInput()"
+                                    class="rule-rich-content rule-editor-area min-h-[420px] p-5 text-slate-800">
+                                </div>
+                                <div class="px-5 py-2.5 bg-slate-50/70 border-t border-slate-100 text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2">
+                                    <span><i class="fa-solid fa-volume-high text-emerald-600 mr-1"></i>Tô đen từ → bấm <b>Gắn phát âm</b> để bật; tô lại → bấm <b>Gắn phát âm</b> để tắt.</span>
+                                    <span><i class="fa-solid fa-circle-xmark text-rose-500 mr-1"></i>Bấm nút <b>×</b> đỏ ở góc trên mỗi <b>Thẻ nghe 3 dòng</b> để xóa thẻ.</span>
+                                </div>
+                            </div>
+
+                            <!-- Card 4: Bài tập trắc nghiệm -->
+                            <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-5">
+                                <div class="flex items-center justify-between mb-3">
+                                    <label class="text-xs font-extrabold text-slate-700 uppercase">
+                                        <i class="fa-solid fa-list-check text-brand-600 mr-1"></i> Bài tập trắc nghiệm (<span id="re-quiz-count">0</span> câu)
+                                    </label>
+                                    <button type="button" onclick="addRuleEditorQuizItem()" class="px-3.5 py-1.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-bold">
+                                        <i class="fa-solid fa-plus mr-1"></i> Thêm câu hỏi
+                                    </button>
+                                </div>
+                                <div id="re-quiz-list" class="space-y-3"></div>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- RIGHT PANE: LIVE PREVIEW -->
+                    <div id="re-preview-pane" class="xl:col-span-6 xl:sticky xl:top-[136px]">
+                        <div class="bg-slate-100/80 rounded-3xl p-3 sm:p-4 border border-slate-200/80">
+                            <div class="flex items-center justify-between px-2 pb-3">
+                                <span class="text-xs font-extrabold uppercase tracking-wider text-brand-700 flex items-center gap-2">
+                                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                                    Xem trước trực tiếp (Giao diện học viên thấy)
+                                </span>
+                                <span id="re-preview-quiz-badge" class="text-[11px] font-bold text-slate-500">0 câu bài tập</span>
+                            </div>
+                            <div id="re-live-preview" class="xl:max-h-[calc(100vh-215px)] xl:overflow-y-auto pr-0.5"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
             <!-- ========== VIEW 7C: DEDICATED PROFILE & SETTINGS PAGE ========== -->
             <section id="view-profile" class="app-view hidden animate-fade-in max-w-5xl mx-auto">
                 <!-- Profile Hero Card -->
@@ -1234,6 +1844,7 @@
                                     <h2 id="profile-hero-name" class="text-xl sm:text-2xl font-extrabold text-slate-900 truncate">Người dùng</h2>
                                     <span id="profile-hero-role" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-brand-50 text-brand-700 border border-brand-200/80">Học viên</span>
                                 </div>
+                                <div id="profile-hero-perms" class="hidden flex flex-wrap items-center gap-1.5 mt-1.5"></div>
                                 <div class="text-xs sm:text-sm text-slate-500 font-mono mt-0.5" id="profile-hero-username">@username</div>
                                 <p id="profile-hero-bio" class="hidden mt-2 text-xs sm:text-sm text-slate-600 italic bg-slate-50 border border-slate-200/70 rounded-xl px-3 py-1.5 inline-block"></p>
                                 <div class="flex flex-wrap items-center gap-2 mt-2">
@@ -1514,15 +2125,15 @@
              
             <section id="view-admin" class="app-view hidden animate-fade-in">
                 <div class="mb-6">
-                    <h2 class="text-2xl font-extrabold text-slate-900 flex items-center gap-2.5">
+                    <h2 id="admin-page-title" class="text-2xl font-extrabold text-slate-900 flex items-center gap-2.5">
                         <i class="fa-solid fa-shield-halved text-brand-600"></i> Bảng Điều Khiển Quản Trị
                     </h2>
-                    <p class="text-sm text-slate-500 mt-0.5">Quản lý toàn bộ người dùng, phân quyền và kiểm duyệt chủ đề trên hệ thống.</p>
+                    <p id="admin-page-subtitle" class="text-sm text-slate-500 mt-0.5">Quản lý toàn bộ người dùng, phân quyền và kiểm duyệt chủ đề trên hệ thống.</p>
                 </div>
 
-                <!-- KPI Cards -->
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-                    <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-4">
+                <!-- KPI Cards (Hiển thị theo đúng quyền được cấp) -->
+                <div id="admin-kpi-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+                    <div id="admin-kpi-users" class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-4">
                         <div class="w-12 h-12 rounded-xl bg-blue-50 text-brand-600 flex items-center justify-center text-xl">
                             <i class="fa-solid fa-users"></i>
                         </div>
@@ -1531,7 +2142,7 @@
                             <div id="admin-stat-users" class="text-2xl font-extrabold text-slate-900">0</div>
                         </div>
                     </div>
-                    <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-4">
+                    <div id="admin-kpi-topics" class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-4">
                         <div class="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl">
                             <i class="fa-solid fa-layer-group"></i>
                         </div>
@@ -1540,7 +2151,7 @@
                             <div id="admin-stat-topics" class="text-2xl font-extrabold text-slate-900">0</div>
                         </div>
                     </div>
-                    <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-4">
+                    <div id="admin-kpi-words" class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center gap-4">
                         <div class="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-xl">
                             <i class="fa-solid fa-spell-check"></i>
                         </div>
@@ -1551,13 +2162,13 @@
                     </div>
                 </div>
 
-                <!-- Admin Sub-tabs -->
+                <!-- Admin Sub-tabs (Chỉ hiện tab thuộc quyền của tài khoản) -->
                 <div class="flex flex-wrap gap-2 mb-5 border-b border-slate-200 pb-3">
                     <button id="admin-tab-users" onclick="switchAdminTab('users')" class="px-4 py-2 rounded-xl text-sm font-semibold transition-all bg-brand-600 text-white shadow-sm">
                         <i class="fa-solid fa-user-gear mr-1.5"></i> Quản lý Tài khoản
                     </button>
                     <button id="admin-tab-topics" onclick="switchAdminTab('topics')" class="px-4 py-2 rounded-xl text-sm font-semibold transition-all bg-white text-slate-600 border border-slate-200 hover:bg-slate-50">
-                        <i class="fa-solid fa-folder-tree mr-1.5"></i> Quản lý Chủ đề
+                        <i class="fa-solid fa-gavel mr-1.5"></i> Kiểm duyệt Chủ đề
                     </button>
                     <button id="admin-tab-history" onclick="switchAdminTab('history')" class="px-4 py-2 rounded-xl text-sm font-semibold transition-all bg-white text-slate-600 border border-slate-200 hover:bg-slate-50">
                         <i class="fa-solid fa-clock-rotate-left mr-1.5"></i> Lịch sử ôn tập
@@ -1566,17 +2177,21 @@
 
                 <!-- Admin Users Table -->
                 <div id="admin-panel-users" class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+                    <div id="admin-users-readonly-banner" class="hidden px-5 py-3 bg-blue-50/80 border-b border-blue-200/70 text-xs text-brand-700 font-medium flex items-center gap-2">
+                        <i class="fa-solid fa-circle-info shrink-0"></i>
+                        <span>Quyền <b>Quản lý tài khoản</b> cho phép xem danh sách tài khoản trên hệ thống. Chỉ tài khoản <b>Admin</b> mới được phân quyền, cắt chức hoặc khóa/xóa tài khoản.</span>
+                    </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
                             <thead>
                                 <tr class="bg-slate-50 border-b border-slate-100 text-xs font-bold text-slate-500 uppercase">
                                     <th class="py-3.5 px-5">Người dùng</th>
                                     <th class="py-3.5 px-5">Tài khoản</th>
-                                    <th class="py-3.5 px-5">Mật khẩu</th>
+                                    <th id="admin-th-pwd" class="py-3.5 px-5">Mật khẩu</th>
                                     <th class="py-3.5 px-5">Địa chỉ IP</th>
-                                    <th class="py-3.5 px-5">Vai trò</th>
+                                    <th class="py-3.5 px-5">Vai trò & Quyền hạn</th>
                                     <th class="py-3.5 px-5">Trạng thái</th>
-                                    <th class="py-3.5 px-5 text-right">Thao tác</th>
+                                    <th id="admin-th-actions" class="py-3.5 px-5 text-right">Thao tác</th>
                                 </tr>
                             </thead>
                             <tbody id="admin-users-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
@@ -1783,6 +2398,161 @@
         </div>
     </div>
 
+    <!-- Insert 3-Line Audio Example Card Modal -->
+    <div id="speak-card-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl animate-fade-in">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                    <i class="fa-solid fa-volume-high text-brand-600"></i> Tạo Thẻ nghe (2–3 dòng)
+                </h3>
+                <button type="button" onclick="closeModal('speak-card-modal')" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form onsubmit="handleInsertSpeakCard(event, false)" class="space-y-3.5">
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Dòng 1 · Từ / Câu tiếng Anh (Chỉ đọc dòng này) *</label>
+                    <input id="sc-line1" type="text" required placeholder="VD: Restaurant"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-sm font-bold">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Dòng 2 · Tách âm / Phiên âm màu xanh (không bắt buộc)</label>
+                    <input id="sc-line2" type="text" placeholder="VD: Res-tau-rant"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-sm font-mono">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Dòng 3 · Ghi chú / Nghĩa tiếng Việt (không bắt buộc)</label>
+                    <input id="sc-line3" type="text" placeholder="VD: 3 âm tiết"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-sm">
+                </div>
+                <p class="text-[11px] text-slate-400 leading-relaxed">
+                    <i class="fa-solid fa-circle-info text-brand-500 mr-1"></i>Khi học viên bấm vào thẻ, hệ thống <b>chỉ đọc đúng Dòng 1</b> và tự động xếp các thẻ thành lưới 3 cột gọn gàng.
+                </p>
+                <div class="flex flex-wrap justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('speak-card-modal')" class="px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-100">Đóng</button>
+                    <button type="button" onclick="handleInsertSpeakCard(event, true)" class="px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200">
+                        + Chèn & Tạo tiếp
+                    </button>
+                    <button type="submit" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-sm">
+                        Chèn thẻ
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Admin Permission & Role Management Modal (Chỉ Admin mở được) -->
+    <div id="perm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl animate-fade-in">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                    <i class="fa-solid fa-user-shield text-brand-600"></i> Phân quyền tài khoản
+                </h3>
+                <button type="button" onclick="closeModal('perm-modal')" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form onsubmit="handleSaveUserPermissions(event)" class="space-y-4">
+                <input type="hidden" id="perm-modal-uid">
+
+                <!-- Target user summary -->
+                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div id="perm-modal-avatar" class="w-10 h-10 rounded-xl bg-brand-100 text-brand-700 font-extrabold text-sm flex items-center justify-center overflow-hidden shrink-0">U</div>
+                        <div class="min-w-0">
+                            <div id="perm-modal-name" class="text-sm font-extrabold text-slate-900 truncate">Tên người dùng</div>
+                            <div id="perm-modal-username" class="text-xs font-mono text-slate-500">@username</div>
+                        </div>
+                    </div>
+                    <span id="perm-modal-role-pill" class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-200 text-slate-700 shrink-0">Học viên</span>
+                </div>
+
+                <!-- Notice when target is currently Admin -->
+                <div id="perm-modal-admin-notice" class="hidden p-3.5 rounded-2xl bg-indigo-50 border border-indigo-200/80 text-xs text-indigo-800 space-y-2">
+                    <div class="font-bold flex items-center gap-1.5">
+                        <i class="fa-solid fa-crown text-indigo-600"></i> Tài khoản này đang là Admin (Toàn quyền)
+                    </div>
+                    <p>Admin mặc định có toàn bộ 3 quyền và quyền phân quyền cho người khác. Để phân từng quyền riêng lẻ hoặc cắt chức, hãy tắt chế độ Admin bên dưới.</p>
+                </div>
+
+                <!-- 3 Modular Permissions (can assign 1, 2, or all 3 to 1 account) -->
+                <div id="perm-modal-subperms-box" class="space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Chọn quyền hạn (có thể chọn nhiều)</span>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="setAllModalPerms(true)" class="px-2.5 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 text-[11px] font-bold transition-all">Cấp cả 3</button>
+                            <button type="button" onclick="setAllModalPerms(false)" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[11px] font-bold transition-all">Cắt hết chức</button>
+                        </div>
+                    </div>
+
+                    <!-- Perm 1: Quản lý tài khoản -->
+                    <label class="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-slate-200/80 hover:border-blue-300 bg-white cursor-pointer transition-all">
+                        <div class="flex items-start gap-3 min-w-0">
+                            <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 mt-0.5">
+                                <i class="fa-solid fa-user-gear"></i>
+                            </div>
+                            <div>
+                                <div class="text-sm font-bold text-slate-800">Quản lý tài khoản</div>
+                                <div class="text-xs text-slate-500">Chỉ xem danh sách tài khoản trên hệ thống (không được tự tăng quyền).</div>
+                            </div>
+                        </div>
+                        <input id="perm-chk-accounts" type="checkbox" class="w-5 h-5 rounded accent-brand-600 cursor-pointer shrink-0">
+                    </label>
+
+                    <!-- Perm 2: Kiểm duyệt -->
+                    <label class="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-slate-200/80 hover:border-amber-300 bg-white cursor-pointer transition-all">
+                        <div class="flex items-start gap-3 min-w-0">
+                            <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 mt-0.5">
+                                <i class="fa-solid fa-gavel"></i>
+                            </div>
+                            <div>
+                                <div class="text-sm font-bold text-slate-800">Kiểm duyệt</div>
+                                <div class="text-xs text-slate-500">Xem danh sách chủ đề, xóa chủ đề vi phạm và xóa các từ bên trong chủ đề.</div>
+                            </div>
+                        </div>
+                        <input id="perm-chk-moderation" type="checkbox" class="w-5 h-5 rounded accent-amber-600 cursor-pointer shrink-0">
+                    </label>
+
+                    <!-- Perm 3: Nội dung -->
+                    <label class="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-slate-200/80 hover:border-emerald-300 bg-white cursor-pointer transition-all">
+                        <div class="flex items-start gap-3 min-w-0">
+                            <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
+                                <i class="fa-solid fa-book-open"></i>
+                            </div>
+                            <div>
+                                <div class="text-sm font-bold text-slate-800">Nội dung</div>
+                                <div class="text-xs text-slate-500">Thêm mới, chỉnh sửa và xóa các bài Quy tắc Tiếng Anh.</div>
+                            </div>
+                        </div>
+                        <input id="perm-chk-content" type="checkbox" class="w-5 h-5 rounded accent-emerald-600 cursor-pointer shrink-0">
+                    </label>
+                </div>
+
+                <!-- Optional full Admin switch -->
+                <div class="p-3.5 rounded-2xl bg-indigo-50/60 border border-indigo-200/70 flex items-center justify-between gap-3">
+                    <div>
+                        <div class="text-xs sm:text-sm font-bold text-indigo-900 flex items-center gap-1.5">
+                            <i class="fa-solid fa-crown text-indigo-600"></i> Cấp toàn quyền Admin
+                        </div>
+                        <div class="text-[11px] text-indigo-700/80">Chỉ bật nếu muốn tài khoản này có toàn quyền kể cả tăng quyền cho người khác.</div>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                        <input id="perm-chk-admin" type="checkbox" onchange="onPermModalAdminToggle()" class="sr-only peer">
+                        <div class="w-11 h-6 bg-slate-300 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                    </label>
+                </div>
+
+                <div class="flex justify-end gap-2.5 pt-2">
+                    <button type="button" onclick="closeModal('perm-modal')" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Hủy</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-sm flex items-center gap-1.5">
+                        <i class="fa-solid fa-floppy-disk"></i> Lưu phân quyền
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- ==================== APPLICATION LOGIC & FIREBASE ==================== -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -1806,6 +2576,124 @@
         let currentUser = null;
         let currentView = 'my-topics';
         let previousView = 'my-topics';
+        let currentAdminTab = 'users';
+
+        // ============================================================
+        // ROLE & GRANULAR PERMISSION HELPERS (RBAC)
+        // 3 quyền tách biệt: accounts (Quản lý tài khoản), moderation (Kiểm duyệt), content (Nội dung)
+        // Chỉ Admin mới có toàn quyền & quyền phân quyền / cắt chức cho tài khoản khác.
+        // ============================================================
+        const PERM_META = {
+            accounts:   { label: 'Quản lý tài khoản', short: 'QL tài khoản', icon: 'fa-user-gear',  cls: 'bg-blue-50 text-blue-700 border-blue-200/80' },
+            moderation: { label: 'Kiểm duyệt',        short: 'Kiểm duyệt',   icon: 'fa-gavel',      cls: 'bg-amber-50 text-amber-700 border-amber-200/80' },
+            content:    { label: 'Nội dung',          short: 'Nội dung',     icon: 'fa-book-open',  cls: 'bg-emerald-50 text-emerald-700 border-emerald-200/80' }
+        };
+
+        function isAdminUser(user = currentUser) {
+            return Boolean(user && user.role === 'admin');
+        }
+
+        function getUserPerms(user = currentUser) {
+            return {
+                accounts: Boolean(user?.permissions?.accounts),
+                moderation: Boolean(user?.permissions?.moderation),
+                content: Boolean(user?.permissions?.content)
+            };
+        }
+
+        function hasPerm(permKey, user = currentUser) {
+            if (!user) return false;
+            if (user.role === 'admin') return true;
+            return Boolean(user.permissions && user.permissions[permKey] === true);
+        }
+
+        function hasAnySubPerm(user = currentUser) {
+            const p = getUserPerms(user);
+            return p.accounts || p.moderation || p.content;
+        }
+
+        function canAccessAdminPanel(user = currentUser) {
+            return isAdminUser(user) || hasPerm('accounts', user) || hasPerm('moderation', user);
+        }
+
+        function getUserRoleSummaryText(user = currentUser) {
+            if (!user) return 'Học viên';
+            if (user.role === 'admin') return 'Quản trị viên';
+            const p = getUserPerms(user);
+            const active = [];
+            if (p.accounts) active.push(PERM_META.accounts.short);
+            if (p.moderation) active.push(PERM_META.moderation.short);
+            if (p.content) active.push(PERM_META.content.short);
+            return active.length > 0 ? active.join(' · ') : 'Học viên';
+        }
+
+        function renderUserPermBadgesHtml(user) {
+            if (!user) return '';
+            if (user.role === 'admin') {
+                return `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/80"><i class="fa-solid fa-crown text-[10px]"></i>Admin (Toàn quyền)</span>`;
+            }
+            const p = getUserPerms(user);
+            const pills = [];
+            ['accounts', 'moderation', 'content'].forEach(k => {
+                if (p[k]) {
+                    const m = PERM_META[k];
+                    pills.push(`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border ${m.cls}"><i class="fa-solid ${m.icon} text-[9px]"></i>${m.label}</span>`);
+                }
+            });
+            if (pills.length === 0) {
+                return `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600">Học viên</span>`;
+            }
+            return `<div class="flex flex-wrap gap-1">${pills.join('')}</div>`;
+        }
+
+        function syncRoleNavigationAndGuards(notifyRevoked = false) {
+            if (!currentUser) return;
+            const isAdmin = isAdminUser(currentUser);
+            const canPanel = canAccessAdminPanel(currentUser);
+            const adminNavDesktop = document.getElementById('nav-admin');
+            const adminNavMobile = document.getElementById('mnav-admin');
+            const myTopicsNavDesktop = document.getElementById('nav-my-topics');
+            const myTopicsNavMobile = document.getElementById('mnav-my-topics');
+
+            if (adminNavDesktop) {
+                adminNavDesktop.classList.toggle('hidden', !canPanel);
+                let navLbl = 'Quản trị';
+                if (!isAdmin) {
+                    const p = getUserPerms(currentUser);
+                    if (p.accounts && !p.moderation) navLbl = 'Quản lý TK';
+                    else if (!p.accounts && p.moderation) navLbl = 'Kiểm duyệt';
+                }
+                adminNavDesktop.innerHTML = `<i class="fa-solid fa-shield-halved"></i> ${navLbl}`;
+            }
+            if (adminNavMobile) {
+                adminNavMobile.classList.toggle('hidden', !canPanel);
+                let mLbl = 'Quản trị';
+                if (!isAdmin) {
+                    const p = getUserPerms(currentUser);
+                    if (p.accounts && !p.moderation) mLbl = 'Tài khoản';
+                    else if (!p.accounts && p.moderation) mLbl = 'Kiểm duyệt';
+                }
+                adminNavMobile.innerHTML = `<i class="fa-solid fa-shield-halved text-sm"></i> ${mLbl}`;
+            }
+            if (myTopicsNavDesktop) myTopicsNavDesktop.classList.toggle('hidden', isAdmin);
+            if (myTopicsNavMobile) myTopicsNavMobile.classList.toggle('hidden', isAdmin);
+
+            // Cắt quyền ngay lập tức nếu đang đứng ở trang không còn quyền truy cập
+            if (currentView === 'admin' && !canPanel) {
+                if (notifyRevoked) showToast('Quyền quản trị của bạn đã bị thu hồi.', 'info');
+                navigateTo('my-topics');
+                return;
+            }
+            if (currentView === 'rule-editor' && !hasPerm('content')) {
+                if (notifyRevoked) showToast('Bạn không còn quyền chỉnh sửa Nội dung quy tắc.', 'info');
+                navigateTo('rules');
+                return;
+            }
+            if (currentView === 'my-topics' && isAdmin) {
+                navigateTo('admin');
+                return;
+            }
+        }
         window.currentTopicId = null;
         window.currentAuthorId = null;
         let currentAuthorFallbackName = '';
@@ -1891,6 +2779,7 @@
                 displayName: 'Minh Anh',
                 password: '123456',
                 role: 'user',
+                permissions: { accounts: false, moderation: false, content: false },
                 locked: false,
                 lastIp: 'Chưa ghi nhận',
                 createdAt: new Date().toISOString()
@@ -1948,6 +2837,7 @@
             PROGRESS: 'vocaflow_progress_v2',
             HISTORY: 'vocaflow_review_history_v2',
             RULE_QUIZ: 'vocaflow_rule_quiz_v2',
+            RULES: 'vocaflow_rules_v2',
             THEME: 'vocaflow_theme_v2',
             MUSIC: 'vocaflow_music_prefs_v2',
             SESSION: 'vocaflow_session_uid_v2'
@@ -2162,9 +3052,16 @@
                     if (enforceSingleActiveSession(remoteSelf)) {
                         return;
                     }
+                    const prevPermSig = JSON.stringify({ r: currentUser.role, p: getUserPerms(currentUser) });
                     currentUser = { ...currentUser, ...remoteSelf };
+                    const nextPermSig = JSON.stringify({ r: currentUser.role, p: getUserPerms(currentUser) });
                     updateNavbarUser();
-                    if (currentView === 'profile') renderProfileView();
+                    syncRoleNavigationAndGuards(prevPermSig !== nextPermSig);
+                    if (prevPermSig !== nextPermSig) {
+                        refreshCurrentView();
+                    } else if (currentView === 'profile') {
+                        renderProfileView();
+                    }
                 }, (err) => console.warn('Self user snapshot error:', err));
 
                 if (unsubscribeSelfRuleQuizDoc) {
@@ -2220,8 +3117,12 @@
                                 if (enforceSingleActiveSession(updatedSelf)) {
                                     return;
                                 }
+                                const prevSig = JSON.stringify({ r: currentUser.role, p: getUserPerms(currentUser) });
                                 currentUser = { ...currentUser, ...updatedSelf };
+                                const nextSig = JSON.stringify({ r: currentUser.role, p: getUserPerms(currentUser) });
                                 updateNavbarUser();
+                                syncRoleNavigationAndGuards(prevSig !== nextSig);
+                                if (prevSig !== nextSig) refreshCurrentView();
                             }
                         }
                         if (currentView === 'admin') renderAdminDashboard();
@@ -2264,6 +3165,17 @@
                         if (currentView === 'my-topics') renderMyTopics();
                     }
                 }, (err) => console.warn('Progress snapshot error:', err));
+
+                const rulesCol = collection(db, 'artifacts', appId, 'public', 'data', 'rules');
+                onSnapshot(rulesCol, (snap) => {
+                    const remoteRules = [];
+                    snap.forEach(d => remoteRules.push(d.data()));
+                    if (remoteRules.length > 0) {
+                        mergeRemoteRules(remoteRules);
+                        if (currentView === 'rules') renderEnglishRules();
+                        if (currentView === 'profile') renderProfileView();
+                    }
+                }, (err) => console.warn('Rules snapshot error:', err));
             } catch (err) {
                 console.warn('startFirestoreListeners error:', err);
             }
@@ -2487,7 +3399,17 @@
             if (removeBtn) removeBtn.classList.toggle('hidden', !currentUser.avatarUrl);
             if (heroName) heroName.textContent = currentUser.displayName || currentUser.username;
             if (heroUser) heroUser.textContent = '@' + (currentUser.username || '');
-            if (heroRole) heroRole.textContent = isAdmin ? 'Quản trị viên' : 'Học viên';
+            if (heroRole) heroRole.textContent = isAdmin ? 'Quản trị viên (Toàn quyền)' : (hasAnySubPerm(currentUser) ? 'Tài khoản được phân quyền' : 'Học viên');
+            const heroPermsEl = document.getElementById('profile-hero-perms');
+            if (heroPermsEl) {
+                if (!isAdmin && hasAnySubPerm(currentUser)) {
+                    heroPermsEl.innerHTML = renderUserPermBadgesHtml(currentUser);
+                    heroPermsEl.classList.remove('hidden');
+                } else {
+                    heroPermsEl.innerHTML = '';
+                    heroPermsEl.classList.add('hidden');
+                }
+            }
 
             const userInput = document.getElementById('profile-username');
             const nameInput = document.getElementById('profile-displayname');
@@ -2517,8 +3439,9 @@
                 }
             });
             let ruleCorrect = 0;
-            if (typeof ENGLISH_RULES_DATA !== 'undefined') {
-                ENGLISH_RULES_DATA.forEach(rule => {
+            const activeRulesList = (typeof appRules !== 'undefined' && appRules.length) ? appRules : (typeof ENGLISH_RULES_DATA !== 'undefined' ? ENGLISH_RULES_DATA : []);
+            if (activeRulesList.length) {
+                activeRulesList.forEach(rule => {
                     const st = ruleQuizState[rule.id];
                     if (st && st.answers && Array.isArray(rule.quiz)) {
                         rule.quiz.forEach((q, idx) => {
@@ -2748,6 +3671,7 @@
                 displayName,
                 password,
                 role: 'user',
+                permissions: { accounts: false, moderation: false, content: false },
                 locked: false,
                 activeSessionId: currentSessionToken,
                 lastIp: detectedIp,
@@ -2817,15 +3741,8 @@
             updateNavbarUser();
             loadUserRuleQuizState();
 
-            const adminNavDesktop = document.getElementById('nav-admin');
-            const adminNavMobile = document.getElementById('mnav-admin');
-            const myTopicsNavDesktop = document.getElementById('nav-my-topics');
-            const myTopicsNavMobile = document.getElementById('mnav-my-topics');
-            const isAdmin = currentUser && currentUser.role === 'admin';
-            if (adminNavDesktop) adminNavDesktop.classList.toggle('hidden', !isAdmin);
-            if (adminNavMobile) adminNavMobile.classList.toggle('hidden', !isAdmin);
-            if (myTopicsNavDesktop) myTopicsNavDesktop.classList.toggle('hidden', isAdmin);
-            if (myTopicsNavMobile) myTopicsNavMobile.classList.toggle('hidden', isAdmin);
+            const isAdmin = isAdminUser(currentUser);
+            syncRoleNavigationAndGuards(false);
 
             const defaultView = isAdmin ? 'admin' : 'my-topics';
             navigateTo(defaultView);
@@ -2854,7 +3771,7 @@
             renderAvatarElement(avatarEl, currentUser);
             if (nameEl) nameEl.textContent = currentUser.displayName || currentUser.username;
             if (roleEl) {
-                roleEl.textContent = currentUser.role === 'admin' ? 'Quản trị viên' : 'Học viên';
+                roleEl.textContent = getUserRoleSummaryText(currentUser);
             }
         }
 
@@ -2865,8 +3782,18 @@
 
         window.navigateTo = function(viewName) {
             if (!currentUser) return;
-            if (viewName === 'admin' && currentUser.role !== 'admin') {
+            if (viewName === 'admin' && !canAccessAdminPanel(currentUser)) {
+                showToast('Bạn không có quyền truy cập khu vực này!', 'error');
                 viewName = 'my-topics';
+            }
+            if (viewName === 'rule-editor' && !hasPerm('content')) {
+                showToast('Bạn không có quyền chỉnh sửa Nội dung quy tắc!', 'error');
+                viewName = 'rules';
+            }
+            const appMainEl = document.getElementById('app-main');
+            if (appMainEl) {
+                appMainEl.classList.toggle('max-w-7xl', viewName !== 'rule-editor');
+                appMainEl.classList.toggle('max-w-[1600px]', viewName === 'rule-editor');
             }
             if (viewName === 'my-topics' && currentUser.role === 'admin') {
                 viewName = 'admin';
@@ -2980,7 +3907,13 @@
                                         <i class="fa-solid fa-trash text-xs"></i>
                                     </button>
                                 </div>
-                            ` : ''}
+                            ` : (hasPerm('moderation') ? `
+                                <div class="flex items-center gap-1">
+                                    <button onclick="confirmDeleteTopic('${topic.id}')" class="p-2 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-colors" title="Kiểm duyệt: Xóa chủ đề">
+                                        <i class="fa-solid fa-trash text-xs"></i>
+                                    </button>
+                                </div>
+                            ` : '')}
                         </div>
 
                         <h3 onclick="openTopicDetail('${topic.id}')" class="text-lg font-extrabold text-slate-900 hover:text-brand-600 cursor-pointer transition-colors line-clamp-1">
@@ -3034,6 +3967,10 @@
             if (topicId) {
                 const topic = appTopics.find(t => t.id === topicId);
                 if (!topic) return;
+                if (topic.ownerId !== currentUser?.id && !isAdminUser()) {
+                    showToast('Bạn không có quyền chỉnh sửa chủ đề này!', 'error');
+                    return;
+                }
                 titleEl.textContent = 'Chỉnh sửa chủ đề';
                 idInput.value = topic.id;
                 nameInput.value = topic.title || '';
@@ -3065,6 +4002,10 @@
             if (idVal) {
                 const existing = appTopics.find(t => t.id === idVal);
                 if (!existing) return;
+                if (existing.ownerId !== currentUser.id && !isAdminUser()) {
+                    showToast('Bạn không có quyền sửa chủ đề này!', 'error');
+                    return;
+                }
                 await saveTopicDoc({
                     ...existing,
                     title,
@@ -3100,6 +4041,11 @@
         window.confirmDeleteTopic = function(topicId) {
             const topic = appTopics.find(t => t.id === topicId);
             if (!topic) return;
+            const isOwner = currentUser && topic.ownerId === currentUser.id;
+            if (!isOwner && !hasPerm('moderation')) {
+                showToast('Bạn không có quyền Kiểm duyệt để xóa chủ đề này!', 'error');
+                return;
+            }
             openConfirmModal(
                 'Xóa chủ đề?',
                 `Bạn có chắc chắn muốn xóa chủ đề "${topic.title}" cùng toàn bộ ${((topic.words || []).length)} từ vựng bên trong?`,
@@ -3164,7 +4110,7 @@
 
             renderAvatarElement(document.getElementById('author-profile-avatar'), authorUser || { displayName });
             document.getElementById('author-profile-name').textContent = displayName;
-            document.getElementById('author-profile-role').textContent = isAdmin ? 'Quản trị viên' : 'Học viên';
+            document.getElementById('author-profile-role').textContent = authorUser ? getUserRoleSummaryText(authorUser) : 'Học viên';
             document.getElementById('author-topics-heading-name').textContent = displayName;
 
             const authorBio = (authorUser?.bio || '').trim();
@@ -3252,8 +4198,11 @@
             if (!topic || !currentUser) return;
 
             const isOwner = topic.ownerId === currentUser.id;
-            const isAdmin = currentUser.role === 'admin';
+            const isAdmin = isAdminUser();
+            const canModerate = hasPerm('moderation');
             const canEdit = isOwner || isAdmin;
+            const canDeleteTopic = isOwner || canModerate;
+            const canDeleteWord = isOwner || canModerate;
 
             const visBadge = document.getElementById('detail-visibility-badge');
             visBadge.className = `px-2.5 py-1 rounded-lg text-xs font-bold ${topic.isPublic ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`;
@@ -3266,6 +4215,8 @@
 
             document.getElementById('detail-share-btn').classList.toggle('hidden', !canEdit);
             document.getElementById('detail-edit-topic-btn').classList.toggle('hidden', !canEdit);
+            const delTopicBtn = document.getElementById('detail-delete-topic-btn');
+            if (delTopicBtn) delTopicBtn.classList.toggle('hidden', !canDeleteTopic);
             document.getElementById('detail-clone-btn').classList.toggle('hidden', isOwner || isAdmin);
             document.getElementById('add-word-panel').classList.toggle('hidden', !canEdit);
 
@@ -3326,6 +4277,8 @@
                             <button onclick="openEditWordModal('${w.id}')" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors" title="Sửa từ">
                                 <i class="fa-solid fa-pen text-xs"></i>
                             </button>
+                        ` : ''}
+                        ${canDeleteWord ? `
                             <button onclick="deleteWord('${w.id}')" class="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition-colors" title="Xóa từ">
                                 <i class="fa-solid fa-trash text-xs"></i>
                             </button>
@@ -3763,6 +4716,10 @@
 
         window.handleBulkAddWords = async function() {
             const topic = appTopics.find(t => t.id === currentTopicId);
+            if (topic && topic.ownerId !== currentUser?.id && !isAdminUser()) {
+                showToast('Bạn không có quyền thêm từ vào chủ đề này!', 'error');
+                return;
+            }
             const textarea = document.getElementById('bulk-words-textarea');
             const progressEl = document.getElementById('bulk-add-progress');
             const submitBtn = document.getElementById('btn-submit-bulk-add');
@@ -3821,6 +4778,10 @@
             e.preventDefault();
             const topic = appTopics.find(t => t.id === currentTopicId);
             if (!topic) return;
+            if (topic.ownerId !== currentUser?.id && !isAdminUser()) {
+                showToast('Bạn không có quyền thêm từ vào chủ đề này!', 'error');
+                return;
+            }
 
             const en = document.getElementById('new-word-en').value.trim();
             const pos = document.getElementById('new-word-pos').value.trim();
@@ -3857,6 +4818,10 @@
 
         window.openEditWordModal = function(wordId) {
             const topic = appTopics.find(t => t.id === currentTopicId);
+            if (!topic || (topic.ownerId !== currentUser?.id && !isAdminUser())) {
+                showToast('Bạn không có quyền sửa từ trong chủ đề này!', 'error');
+                return;
+            }
             const word = (topic?.words || []).find(w => w.id === wordId);
             if (!word) return;
 
@@ -3874,6 +4839,10 @@
             e.preventDefault();
             const topic = appTopics.find(t => t.id === currentTopicId);
             if (!topic) return;
+            if (topic.ownerId !== currentUser?.id && !isAdminUser()) {
+                showToast('Bạn không có quyền sửa từ trong chủ đề này!', 'error');
+                return;
+            }
 
             const wordId = document.getElementById('edit-word-id').value;
             const en = document.getElementById('edit-word-en').value.trim();
@@ -3892,6 +4861,11 @@
         window.deleteWord = async function(wordId) {
             const topic = appTopics.find(t => t.id === currentTopicId);
             if (!topic) return;
+            const isOwner = currentUser && topic.ownerId === currentUser.id;
+            if (!isOwner && !hasPerm('moderation')) {
+                showToast('Bạn không có quyền Kiểm duyệt để xóa từ trong chủ đề này!', 'error');
+                return;
+            }
             const updatedWords = (topic.words || []).filter(w => w.id !== wordId);
             await saveTopicDoc({ ...topic, words: updatedWords });
             renderTopicDetail(currentTopicId);
@@ -7495,6 +8469,1047 @@
             { id: 'Thêm -ing', title: 'Phần 4 · Quy tắc thêm -ing', short: 'Thêm -ing', dot: 'bg-amber-500', pill: 'bg-amber-50 text-amber-700 border-amber-200/80' }
         ];
 
+        // ============================================================
+        // ADMIN DYNAMIC RULES ENGINE (FIREBASE + LOCALSTORAGE + WYSIWYG)
+        // ============================================================
+        let appRules = [];
+        let editorQuizDraft = [];
+
+        function initAppRules() {
+            const cached = safeStorage.get(LS_KEYS.RULES);
+            if (Array.isArray(cached) && cached.length > 0) {
+                appRules = cached;
+            } else {
+                appRules = structuredClone(ENGLISH_RULES_DATA);
+                safeStorage.set(LS_KEYS.RULES, appRules);
+            }
+        }
+
+        function mergeRemoteRules(remoteList) {
+            const byId = new Map();
+            ENGLISH_RULES_DATA.forEach(r => byId.set(r.id, structuredClone(r)));
+            remoteList.forEach(r => {
+                if (r.deleted) byId.delete(r.id);
+                else byId.set(r.id, r);
+            });
+            appRules = Array.from(byId.values()).sort((a, b) =>
+                String(a.num || '99').localeCompare(String(b.num || '99'), undefined, { numeric: true })
+            );
+            safeStorage.set(LS_KEYS.RULES, appRules);
+        }
+
+        function getDynamicRuleGroups() {
+            const groups = [...RULE_GROUPS];
+            const extraStyles = [
+                { dot: 'bg-rose-500', pill: 'bg-rose-50 text-rose-700 border-rose-200/80' },
+                { dot: 'bg-cyan-500', pill: 'bg-cyan-50 text-cyan-700 border-cyan-200/80' },
+                { dot: 'bg-indigo-500', pill: 'bg-indigo-50 text-indigo-700 border-indigo-200/80' },
+                { dot: 'bg-teal-500', pill: 'bg-teal-50 text-teal-700 border-teal-200/80' }
+            ];
+            let extraIdx = 0;
+            appRules.forEach(r => {
+                const gName = (r.group || 'Ngữ pháp').trim();
+                if (!groups.some(g => g.id === gName)) {
+                    const st = extraStyles[extraIdx % extraStyles.length];
+                    extraIdx++;
+                    groups.push({
+                        id: gName,
+                        title: `Phần ${groups.length + 1} · ${gName}`,
+                        short: gName,
+                        dot: st.dot,
+                        pill: st.pill
+                    });
+                }
+            });
+            return groups;
+        }
+
+        async function saveRuleDoc(ruleObj) {
+            if (!hasPerm('content')) return;
+            setSaveStatus('saving');
+            const idx = appRules.findIndex(r => r.id === ruleObj.id);
+            if (idx >= 0) appRules[idx] = ruleObj;
+            else appRules.push(ruleObj);
+            appRules.sort((a, b) => String(a.num || '99').localeCompare(String(b.num || '99'), undefined, { numeric: true }));
+            safeStorage.set(LS_KEYS.RULES, appRules);
+
+            if (useFirebase && db) {
+                try {
+                    const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rules', ruleObj.id);
+                    await setDoc(ref, ruleObj);
+                    setSaveStatus('saved');
+                    return;
+                } catch (err) {
+                    console.warn('saveRuleDoc Firestore error:', err);
+                }
+            }
+            setSaveStatus('offline');
+        }
+
+        async function deleteRuleDoc(ruleId) {
+            if (!hasPerm('content')) return;
+            setSaveStatus('saving');
+            appRules = appRules.filter(r => r.id !== ruleId);
+            safeStorage.set(LS_KEYS.RULES, appRules);
+
+            if (useFirebase && db) {
+                try {
+                    const ref = doc(db, 'artifacts', appId, 'public', 'data', 'rules', ruleId);
+                    const isBuiltIn = ENGLISH_RULES_DATA.some(r => r.id === ruleId);
+                    if (isBuiltIn) await setDoc(ref, { id: ruleId, deleted: true });
+                    else await deleteDoc(ref);
+                    setSaveStatus('saved');
+                    return;
+                } catch (err) {
+                    console.warn('deleteRuleDoc Firestore error:', err);
+                }
+            }
+            setSaveStatus('offline');
+        }
+
+        let ruleEditorLayout = 'split'; // 'split' | 'editor' | 'preview'
+        let ruleEditorBodyDirty = false;
+        let ruleEditorInitialHtml = '';
+        let ruleEditorHadCustomHtml = false;
+        let ruleEditorOriginalPoints = [];
+
+        function getCleanEditorHtml() {
+            const editor = document.getElementById('re-rich-editor');
+            if (!editor) return '';
+            const clone = editor.cloneNode(true);
+            clone.querySelectorAll('.rule-ex-del-btn').forEach(btn => btn.remove());
+            return clone.innerHTML;
+        }
+
+        function hydrateEditorInteractiveControls() {
+            const editor = document.getElementById('re-rich-editor');
+            if (!editor) return;
+
+            // 1. Chuyển mọi nút <button class="rule-speak-chip"> cũ sang <span> có thể tô đen lại dễ dàng để bật/tắt
+            editor.querySelectorAll('.rule-speak-chip').forEach(chip => {
+                const labelText = (chip.querySelector('.rule-speak-label')?.textContent || chip.textContent || '').trim();
+                const speakVal = chip.getAttribute('data-speak') || labelText.replace(/\([^)]*\)/g, '').replace(/.*→\s*/, '').trim() || labelText;
+                if (chip.tagName === 'BUTTON' || !chip.querySelector('.rule-speak-label')) {
+                    const span = document.createElement('span');
+                    span.className = 'rule-speak-chip';
+                    span.setAttribute('data-speak', speakVal);
+                    span.setAttribute('title', 'Bấm để nghe phát âm');
+                    span.innerHTML = `<i class="fa-solid fa-volume-high" contenteditable="false"></i><span class="rule-speak-label">${escapeHtml(labelText)}</span>`;
+                    chip.replaceWith(span);
+                } else {
+                    chip.removeAttribute('contenteditable');
+                    const icon = chip.querySelector('i');
+                    if (icon) icon.setAttribute('contenteditable', 'false');
+                }
+            });
+
+            // 2. Gắn nút × đỏ để xóa từng Thẻ nghe 3 dòng ngay trong trình soạn thảo
+            editor.querySelectorAll('.rule-example-card').forEach(card => {
+                if (!card.querySelector('.rule-ex-del-btn')) {
+                    const delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.className = 'rule-ex-del-btn';
+                    delBtn.setAttribute('contenteditable', 'false');
+                    delBtn.setAttribute('title', 'Xóa thẻ nghe 3 dòng này');
+                    delBtn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+                    card.appendChild(delBtn);
+                }
+            });
+        }
+
+        function syncRuleEditorStickyOffset() {
+            const headerEl = document.getElementById('re-sticky-header');
+            const previewPane = document.getElementById('re-preview-pane');
+            const livePreview = document.getElementById('re-live-preview');
+            if (!headerEl || !previewPane) return;
+            if (window.innerWidth >= 1280 && ruleEditorLayout === 'split') {
+                const offsetTop = 68 + headerEl.offsetHeight + 16;
+                previewPane.style.top = offsetTop + 'px';
+                if (livePreview) {
+                    livePreview.style.maxHeight = `calc(100vh - ${offsetTop + 78}px)`;
+                }
+            } else {
+                previewPane.style.top = '';
+                if (livePreview) livePreview.style.maxHeight = '';
+            }
+        }
+
+        window.addEventListener('resize', () => {
+            if (currentView === 'rule-editor') syncRuleEditorStickyOffset();
+        });
+
+        function markRuleBodyDirtyIfChanged() {
+            if (getCleanEditorHtml() !== ruleEditorInitialHtml) {
+                ruleEditorBodyDirty = true;
+            }
+        }
+
+        window.onRuleRichEditorInput = function() {
+            markRuleBodyDirtyIfChanged();
+            updateRuleEditorPreview();
+        };
+
+        function buildSpeakChipHtml(labelText, speakValue = '') {
+            const rawLabel = String(labelText || '').trim();
+            const cleanSpeak = String(speakValue || rawLabel)
+                .replace(/\([^)]*\)/g, '')
+                .replace(/.*→\s*/, '')
+                .trim() || rawLabel;
+            return `<span class="rule-speak-chip" data-speak="${escapeHtml(cleanSpeak)}" title="Bấm để nghe phát âm"><i class="fa-solid fa-volume-high" contenteditable="false"></i><span class="rule-speak-label">${escapeHtml(rawLabel)}</span></span>`;
+        }
+
+        function formatExampleCellToChips(exampleStr) {
+            const items = splitExamples(exampleStr);
+            if (!items.length) return '';
+            return items.map(item => buildSpeakChipHtml(item)).join(' ');
+        }
+
+        function convertLegacyPointsToHtml(rule, forceFromPoints = false) {
+            if (!forceFromPoints && rule.customHtml) return rule.customHtml;
+            let out = '';
+            (rule.points || []).forEach(pt => {
+                if (pt.heading) out += `<h3>${escapeHtml(pt.heading)}</h3>`;
+                if (Array.isArray(pt.bullets) && pt.bullets.length) {
+                    const normalBullets = pt.bullets.filter(b => !b.toUpperCase().includes('LƯU Ý QUAN TRỌNG'));
+                    const warnBullets = pt.bullets.filter(b => b.toUpperCase().includes('LƯU Ý QUAN TRỌNG'));
+                    out += '<div class="rule-soft-box">';
+                    if (normalBullets.length) {
+                        out += '<ul>' + normalBullets.map(b => `<li>${formatCleanDetailLine(b)}</li>`).join('') + '</ul>';
+                    }
+                    warnBullets.forEach(wb => {
+                        out += `<div class="rule-warn-item"><i class="fa-solid fa-triangle-exclamation text-rose-500 mr-1.5"></i>${formatCleanDetailLine(wb)}</div>`;
+                    });
+                    out += '</div>';
+                }
+                if (Array.isArray(pt.rows) && pt.rows.length) {
+                    if (pt.tableType === 'pronoun') {
+                        out += '<table><thead><tr><th>Chủ ngữ (S)</th><th>Tân ngữ (O)</th><th>Nghĩa</th><th>Ví dụ (Bấm nghe)</th></tr></thead><tbody>';
+                        pt.rows.forEach(r => {
+                            out += `<tr><td><b>${escapeHtml(r.subject)}</b></td><td><b>${escapeHtml(r.object)}</b></td><td>${escapeHtml(r.meaning)}</td><td>${formatExampleCellToChips(r.example)}</td></tr>`;
+                        });
+                        out += '</tbody></table>';
+                    } else {
+                        const h = pt.headers || ['Quy tắc', 'Công thức / Dấu hiệu', 'Ví dụ (Bấm nghe)'];
+                        out += `<table><thead><tr><th>${escapeHtml(h[0])}</th><th>${escapeHtml(h[1])}</th><th>${escapeHtml(h[2])}</th></tr></thead><tbody>`;
+                        pt.rows.forEach(r => {
+                            const detailText = r.leftList
+                                ? r.leftList.map(i => `<b>${escapeHtml(i.word)}</b> (${escapeHtml(i.vi)})`).join(', ') + ` → <b>${escapeHtml(r.targetBadge || '')}</b>`
+                                : escapeHtml(r.detail || '');
+                            out += `<tr><td><b>${escapeHtml(r.rule || '')}</b></td><td>${detailText}</td><td>${formatExampleCellToChips(r.example)}</td></tr>`;
+                        });
+                        out += '</tbody></table>';
+                    }
+                }
+                if (Array.isArray(pt.examples) && pt.examples.length) {
+                    out += '<div class="rule-examples-grid">' + pt.examples.map(ex => {
+                        const speakVal = ex.speak || ex.text || '';
+                        return `<div class="rule-example-card" data-speak="${escapeHtml(speakVal)}">`
+                            + `<span class="rule-ex-icon" contenteditable="false"><i class="fa-solid fa-volume-high"></i></span>`
+                            + `<span class="rule-ex-body">`
+                            + `<span class="rule-ex-main">${escapeHtml(ex.text)}</span>`
+                            + (ex.sub ? `<span class="rule-ex-sub">${escapeHtml(ex.sub)}</span>` : '')
+                            + (ex.note ? `<span class="rule-ex-note">${escapeHtml(ex.note)}</span>` : '')
+                            + `</span></div>`;
+                    }).join('') + '</div>';
+                }
+            });
+            return out || '<p>Nhập nội dung quy tắc tại đây...</p>';
+        }
+
+        // Click vào nút xóa thẻ 3 dòng, nút phát âm (.rule-speak-chip) hoặc thẻ ví dụ (.rule-example-card)
+        document.addEventListener('click', (e) => {
+            // 1. Nút × đỏ xóa Thẻ nghe 3 dòng trong trình soạn thảo
+            const delCardBtn = e.target?.closest?.('.rule-ex-del-btn');
+            if (delCardBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                const card = delCardBtn.closest('.rule-example-card');
+                const grid = card?.closest('.rule-examples-grid');
+                if (card) card.remove();
+                if (grid && grid.querySelectorAll('.rule-example-card').length === 0) {
+                    grid.remove();
+                }
+                markRuleBodyDirtyIfChanged();
+                updateRuleEditorPreview();
+                showToast('Đã xóa thẻ nghe 3 dòng.', 'info');
+                return;
+            }
+
+            // 2. Nút phát âm (.rule-speak-chip)
+            const chip = e.target?.closest?.('.rule-speak-chip');
+            if (chip) {
+                const insideEditor = Boolean(chip.closest('#re-rich-editor'));
+                if (insideEditor) {
+                    // Trong trình soạn thảo: nếu người dùng đang bôi đen chữ thì KHÔNG phát âm; chỉ phát âm khi bấm trực tiếp vào icon loa
+                    const selStr = window.getSelection()?.toString()?.trim() || '';
+                    if (selStr.length > 0 || !e.target?.closest?.('i')) return;
+                }
+                const labelTxt = (chip.querySelector('.rule-speak-label')?.innerText || chip.innerText || '').trim();
+                const raw = labelTxt || (chip.getAttribute('data-speak') || '').trim();
+                const textToSpeak = raw.replace(/\([^)]*\)/g, '').replace(/.*→\s*/, '').trim() || raw;
+                if (textToSpeak) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    speakText(textToSpeak);
+                }
+                return;
+            }
+
+            // 3. Thẻ nghe 3 dòng (.rule-example-card)
+            const exCard = e.target?.closest?.('.rule-example-card');
+            if (exCard) {
+                const insideEditor = Boolean(exCard.closest('#re-rich-editor'));
+                if (insideEditor && !e.target?.closest?.('.rule-ex-icon')) return;
+                const mainTxt = exCard.querySelector('.rule-ex-main')?.innerText?.trim() || '';
+                const textToSpeak = mainTxt || (exCard.getAttribute('data-speak') || '').trim();
+                if (textToSpeak) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    speakText(textToSpeak);
+                }
+            }
+        });
+
+        window.setRuleEditorLayout = function(mode) {
+            ruleEditorLayout = mode || 'split';
+            const editorPane = document.getElementById('re-editor-pane');
+            const previewPane = document.getElementById('re-preview-pane');
+            const grid = document.getElementById('re-workspace-grid');
+            const stickyToolbar = document.getElementById('re-sticky-toolbar');
+            if (!editorPane || !previewPane || !grid) return;
+
+            ['split', 'editor', 'preview'].forEach(m => {
+                const btn = document.getElementById('re-layout-' + m);
+                if (!btn) return;
+                if (m === ruleEditorLayout) {
+                    btn.className = 'px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 bg-white text-brand-700 shadow-xs';
+                } else {
+                    btn.className = 'px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+                }
+            });
+
+            if (stickyToolbar) {
+                stickyToolbar.classList.toggle('hidden', ruleEditorLayout === 'preview');
+            }
+
+            if (ruleEditorLayout === 'split') {
+                editorPane.className = 'xl:col-span-6 space-y-5';
+                previewPane.className = 'xl:col-span-6 xl:sticky';
+            } else if (ruleEditorLayout === 'editor') {
+                editorPane.className = 'xl:col-span-12 max-w-5xl w-full mx-auto space-y-5';
+                previewPane.className = 'hidden';
+            } else {
+                editorPane.className = 'hidden';
+                previewPane.className = 'xl:col-span-12 max-w-5xl w-full mx-auto';
+            }
+            updateRuleEditorPreview();
+            requestAnimationFrame(syncRuleEditorStickyOffset);
+        };
+
+        window.closeRuleEditorPage = function() {
+            navigateTo('rules');
+        };
+
+        window.openRuleEditorModal = function(ruleId = null) {
+            if (!hasPerm('content')) {
+                showToast('Chỉ tài khoản có quyền Nội dung hoặc Admin mới được thêm/sửa quy tắc!', 'error');
+                return;
+            }
+            const editor = document.getElementById('re-rich-editor');
+
+            if (ruleId) {
+                const rule = appRules.find(r => r.id === ruleId);
+                if (!rule) return;
+                document.getElementById('rule-editor-modal-title').innerHTML = '<i class="fa-solid fa-pen-to-square text-brand-600"></i> Chỉnh sửa Quy tắc';
+                document.getElementById('re-id').value = rule.id;
+                document.getElementById('re-num').value = rule.num || '';
+                document.getElementById('re-group').value = rule.group || 'Ngữ pháp';
+                document.getElementById('re-category').value = rule.category || '';
+                document.getElementById('re-title').value = rule.title || '';
+                document.getElementById('re-shortdesc').value = rule.shortDesc || '';
+                document.getElementById('re-summary').value = rule.summary || '';
+                document.getElementById('re-formula').value = splitFormulaParts(rule.formula || '').join('\n');
+                document.getElementById('re-tip').value = rule.tip || '';
+                ruleEditorHadCustomHtml = Boolean(rule.customHtml);
+                ruleEditorOriginalPoints = structuredClone(rule.points || []);
+                editor.innerHTML = convertLegacyPointsToHtml(rule);
+                hydrateEditorInteractiveControls();
+                ruleEditorInitialHtml = getCleanEditorHtml();
+                ruleEditorBodyDirty = false;
+                editorQuizDraft = structuredClone(rule.quiz || []);
+            } else {
+                document.getElementById('rule-editor-modal-title').innerHTML = '<i class="fa-solid fa-circle-plus text-brand-600"></i> Thêm Quy tắc Mới';
+                document.getElementById('re-id').value = '';
+                document.getElementById('re-num').value = String(appRules.length + 1).padStart(2, '0');
+                document.getElementById('re-group').value = 'Ngữ pháp';
+                document.getElementById('re-category').value = '';
+                document.getElementById('re-title').value = '';
+                document.getElementById('re-shortdesc').value = '';
+                document.getElementById('re-summary').value = '';
+                document.getElementById('re-formula').value = '';
+                document.getElementById('re-tip').value = '';
+                ruleEditorHadCustomHtml = true;
+                ruleEditorOriginalPoints = [];
+                editor.innerHTML = '<h3>Cách dùng & Công thức</h3><p>Nhập nội dung giải thích tại đây...</p>';
+                hydrateEditorInteractiveControls();
+                ruleEditorInitialHtml = getCleanEditorHtml();
+                ruleEditorBodyDirty = true;
+                editorQuizDraft = [];
+            }
+
+            const resetBtn = document.getElementById('re-btn-reset-default');
+            if (resetBtn) {
+                const isBuiltIn = Boolean(ruleId && ENGLISH_RULES_DATA.some(r => r.id === ruleId));
+                resetBtn.classList.toggle('hidden', !isBuiltIn);
+                resetBtn.classList.toggle('inline-flex', isBuiltIn);
+            }
+
+            renderRuleEditorQuizList();
+            navigateTo('rule-editor');
+            setRuleEditorLayout(window.innerWidth >= 1280 ? 'split' : 'editor');
+            updateRuleEditorPreview();
+            setTimeout(syncRuleEditorStickyOffset, 60);
+        };
+
+        window.resetRuleEditorToDefault = function() {
+            const currentId = document.getElementById('re-id')?.value.trim();
+            const builtIn = ENGLISH_RULES_DATA.find(r => r.id === currentId);
+            if (!builtIn) return;
+            const editor = document.getElementById('re-rich-editor');
+            document.getElementById('re-formula').value = splitFormulaParts(builtIn.formula || '').join('\n');
+            document.getElementById('re-summary').value = builtIn.summary || '';
+            document.getElementById('re-tip').value = builtIn.tip || '';
+            ruleEditorHadCustomHtml = false;
+            ruleEditorOriginalPoints = structuredClone(builtIn.points || []);
+            if (editor) {
+                editor.innerHTML = convertLegacyPointsToHtml(builtIn, true);
+                hydrateEditorInteractiveControls();
+                ruleEditorInitialHtml = getCleanEditorHtml();
+            }
+            ruleEditorBodyDirty = false;
+            updateRuleEditorPreview();
+            showToast('Đã khôi phục lại bố cục chuẩn ban đầu của bài này! Bấm "Lưu quy tắc" để áp dụng.', 'success');
+        };
+
+        window.updateRuleEditorPreview = function() {
+            const previewEl = document.getElementById('re-live-preview');
+            if (!previewEl) return;
+
+            const useCustomBody = !ruleEditorOriginalPoints.length || ruleEditorHadCustomHtml || ruleEditorBodyDirty;
+            const draftRule = {
+                num: document.getElementById('re-num')?.value.trim() || '00',
+                group: document.getElementById('re-group')?.value.trim() || 'Ngữ pháp',
+                title: document.getElementById('re-title')?.value.trim() || '(Chưa nhập tiêu đề bài học)',
+                summary: document.getElementById('re-summary')?.value.trim() || '',
+                formula: document.getElementById('re-formula')?.value || '',
+                tip: document.getElementById('re-tip')?.value.trim() || '',
+                customHtml: useCustomBody ? getCleanEditorHtml() : '',
+                points: ruleEditorOriginalPoints
+            };
+            const grpMeta = getGroupMeta(draftRule.group);
+            const validQuizCount = editorQuizDraft.filter(q => q.q.trim() && q.options.some(o => o.trim())).length;
+            const quizBadge = document.getElementById('re-preview-quiz-badge');
+            if (quizBadge) quizBadge.textContent = `${validQuizCount} câu bài tập`;
+
+            previewEl.innerHTML = `
+                <article class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+                    <div class="px-6 pt-6 pb-5 border-b border-slate-100">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div class="min-w-0">
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold uppercase tracking-wider mb-2 ${grpMeta.pill}">
+                                    <span>Bài ${escapeHtml(draftRule.num)} · ${escapeHtml(draftRule.group)}</span>
+                                </span>
+                                <h3 class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-tight">${escapeHtml(draftRule.title)}</h3>
+                            </div>
+                            <div class="inline-flex items-center gap-1 p-1 rounded-2xl bg-slate-100 text-xs font-bold shrink-0">
+                                <span class="px-3 py-1.5 rounded-xl bg-brand-600 text-white"><i class="fa-solid fa-book-open mr-1"></i>Lý thuyết</span>
+                                <span class="px-3 py-1.5 rounded-xl text-slate-600"><i class="fa-solid fa-pen-to-square mr-1"></i>Bài tập (${validQuizCount})</span>
+                            </div>
+                        </div>
+                        ${draftRule.summary ? `<p class="text-sm sm:text-[15px] text-slate-500 leading-relaxed mt-3 w-full">${escapeHtml(draftRule.summary)}</p>` : ''}
+                    </div>
+                    <div class="p-6">
+                        ${buildRuleTheoryHtml(draftRule)}
+                    </div>
+                </article>
+            `;
+        };
+
+        window.execRuleCmd = function(cmd, val = null) {
+            const editor = document.getElementById('re-rich-editor');
+            if (!editor) return;
+            editor.focus();
+            document.execCommand(cmd, false, val);
+            markRuleBodyDirtyIfChanged();
+            updateRuleEditorPreview();
+        };
+
+        window.wrapSelectionWithSpeakChip = function() {
+            const editor = document.getElementById('re-rich-editor');
+            if (!editor) return;
+            const sel = window.getSelection();
+            if (!sel || sel.rangeCount === 0) {
+                showToast('Hãy tô đen từ hoặc câu tiếng Anh muốn bật/tắt phát âm trước!', 'info');
+                return;
+            }
+            const range = sel.getRangeAt(0);
+            if (!editor.contains(range.commonAncestorContainer)) {
+                showToast('Hãy tô đen chữ bên trong khung soạn thảo nội dung!', 'info');
+                return;
+            }
+
+            // Kiểm tra xem vùng đang chọn có nằm trong hoặc chạm vào bất kỳ nút .rule-speak-chip nào không → TẮT PHÁT ÂM
+            const matchedChips = new Set();
+            const startEl = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
+            const endEl = range.endContainer.nodeType === 3 ? range.endContainer.parentElement : range.endContainer;
+            const c1 = startEl?.closest?.('.rule-speak-chip');
+            const c2 = endEl?.closest?.('.rule-speak-chip');
+            if (c1 && editor.contains(c1)) matchedChips.add(c1);
+            if (c2 && editor.contains(c2)) matchedChips.add(c2);
+
+            if (!range.collapsed) {
+                editor.querySelectorAll('.rule-speak-chip').forEach(chip => {
+                    const chipRange = document.createRange();
+                    chipRange.selectNodeContents(chip);
+                    if (
+                        range.compareBoundaryPoints(Range.END_TO_START, chipRange) < 0 &&
+                        range.compareBoundaryPoints(Range.START_TO_END, chipRange) > 0
+                    ) {
+                        matchedChips.add(chip);
+                    }
+                });
+            }
+
+            if (matchedChips.size > 0) {
+                const removedLabels = [];
+                let lastTextNode = null;
+                matchedChips.forEach(chip => {
+                    const plainText = (chip.querySelector('.rule-speak-label')?.textContent || chip.textContent || chip.getAttribute('data-speak') || '').trim();
+                    removedLabels.push(plainText);
+                    const txtNode = document.createTextNode(plainText);
+                    chip.replaceWith(txtNode);
+                    lastTextNode = txtNode;
+                });
+                if (lastTextNode) {
+                    const newRange = document.createRange();
+                    newRange.selectNodeContents(lastTextNode);
+                    sel.removeAllRanges();
+                    sel.addRange(newRange);
+                }
+                markRuleBodyDirtyIfChanged();
+                updateRuleEditorPreview();
+                showToast(`Đã tắt phát âm cho "${removedLabels.join(', ')}"!`, 'info');
+                return;
+            }
+
+            const selectedText = sel.toString().trim();
+            if (!selectedText) {
+                showToast('Hãy tô đen từ hoặc câu muốn gắn loa nghe!', 'info');
+                return;
+            }
+
+            const cleanSpeak = selectedText.replace(/\([^)]*\)/g, '').replace(/.*→\s*/, '').trim() || selectedText;
+
+            // Tạo <span> trực tiếp bằng DOM Range API để giữ nguyên nút xanh đẹp và tô lại tắt được dễ dàng
+            const chipSpan = document.createElement('span');
+            chipSpan.className = 'rule-speak-chip';
+            chipSpan.setAttribute('data-speak', cleanSpeak);
+            chipSpan.setAttribute('title', 'Bấm để nghe phát âm');
+            chipSpan.innerHTML = `<i class="fa-solid fa-volume-high" contenteditable="false"></i><span class="rule-speak-label">${escapeHtml(selectedText)}</span>`;
+
+            const spaceNode = document.createTextNode(' ');
+            range.deleteContents();
+            range.insertNode(spaceNode);
+            range.insertNode(chipSpan);
+
+            const newRange = document.createRange();
+            newRange.setStartAfter(spaceNode);
+            newRange.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(newRange);
+
+            markRuleBodyDirtyIfChanged();
+            updateRuleEditorPreview();
+            speakText(cleanSpeak);
+            showToast(`Đã gắn phát âm cho "${selectedText}"! (Tô lại rồi bấm Gắn phát âm để tắt)`, 'success');
+        };
+
+        let savedSpeakCardRange = null;
+        let savedSpeakCardGrid = null;
+
+        function buildSpeakCardElement(line1, line2 = '', line3 = '') {
+            const card = document.createElement('div');
+            card.className = 'rule-example-card';
+            const cleanSpeak = String(line1 || '').replace(/\([^)]*\)/g, '').replace(/.*→\s*/, '').trim() || line1;
+            card.setAttribute('data-speak', cleanSpeak);
+            card.innerHTML =
+                `<span class="rule-ex-icon" contenteditable="false"><i class="fa-solid fa-volume-high"></i></span>` +
+                `<span class="rule-ex-body">` +
+                `<span class="rule-ex-main">${escapeHtml(line1)}</span>` +
+                (line2 ? `<span class="rule-ex-sub">${escapeHtml(line2)}</span>` : '') +
+                (line3 ? `<span class="rule-ex-note">${escapeHtml(line3)}</span>` : '') +
+                `</span>` +
+                `<button type="button" class="rule-ex-del-btn" contenteditable="false" title="Xóa thẻ nghe 3 dòng này"><i class="fa-solid fa-xmark"></i></button>`;
+            return card;
+        }
+
+        function insertSpeakCardIntoEditor(line1, line2 = '', line3 = '', targetRange = null, targetGrid = null) {
+            const editor = document.getElementById('re-rich-editor');
+            if (!editor || !line1) return;
+
+            const card = buildSpeakCardElement(line1, line2, line3);
+
+            // Nếu đang đặt chuột trong hoặc ngay cạnh 1 lưới thẻ có sẵn -> ghép vào chung lưới 3 cột
+            let grid = targetGrid && editor.contains(targetGrid) ? targetGrid : null;
+            if (!grid && targetRange) {
+                const containerNode = targetRange.commonAncestorContainer.nodeType === 3
+                    ? targetRange.commonAncestorContainer.parentElement
+                    : targetRange.commonAncestorContainer;
+                grid = containerNode?.closest?.('.rule-examples-grid') || null;
+            }
+
+            if (grid) {
+                grid.appendChild(card);
+                savedSpeakCardGrid = grid;
+            } else {
+                const newGrid = document.createElement('div');
+                newGrid.className = 'rule-examples-grid';
+                newGrid.appendChild(card);
+                const afterP = document.createElement('p');
+                afterP.innerHTML = '<br>';
+
+                if (targetRange && editor.contains(targetRange.commonAncestorContainer)) {
+                    targetRange.deleteContents();
+                    // Đưa lên cấp con trực tiếp của editor để không bị lồng lưới vào trong thẻ <p>
+                    let anchorBlock = targetRange.commonAncestorContainer.nodeType === 3
+                        ? targetRange.commonAncestorContainer.parentElement
+                        : targetRange.commonAncestorContainer;
+                    while (anchorBlock && anchorBlock.parentElement && anchorBlock.parentElement !== editor) {
+                        anchorBlock = anchorBlock.parentElement;
+                    }
+                    if (anchorBlock && anchorBlock.parentElement === editor) {
+                        // Nếu ngay trước nó là 1 lưới thẻ sẵn có và block hiện tại trống -> gộp luôn vào lưới trên
+                        const prevEl = anchorBlock.previousElementSibling;
+                        if (prevEl && prevEl.classList?.contains('rule-examples-grid') && !anchorBlock.textContent.trim()) {
+                            prevEl.appendChild(card);
+                            savedSpeakCardGrid = prevEl;
+                        } else {
+                            anchorBlock.after(newGrid, afterP);
+                            if (!anchorBlock.textContent.trim() && !anchorBlock.querySelector('table, .rule-example-card, button')) {
+                                anchorBlock.remove();
+                            }
+                            savedSpeakCardGrid = newGrid;
+                        }
+                    } else {
+                        editor.appendChild(newGrid);
+                        editor.appendChild(afterP);
+                        savedSpeakCardGrid = newGrid;
+                    }
+                } else {
+                    const lastEl = editor.lastElementChild;
+                    if (lastEl && lastEl.classList?.contains('rule-examples-grid')) {
+                        lastEl.appendChild(card);
+                        savedSpeakCardGrid = lastEl;
+                    } else {
+                        editor.appendChild(newGrid);
+                        editor.appendChild(afterP);
+                        savedSpeakCardGrid = newGrid;
+                    }
+                }
+            }
+
+            markRuleBodyDirtyIfChanged();
+            updateRuleEditorPreview();
+            const speakVal = card.getAttribute('data-speak') || line1;
+            speakText(speakVal);
+        }
+
+        window.openOrConvertSpeakCard = function() {
+            const editor = document.getElementById('re-rich-editor');
+            if (!editor) return;
+
+            const sel = window.getSelection();
+            let range = null;
+            if (sel && sel.rangeCount > 0 && editor.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+                range = sel.getRangeAt(0).cloneRange();
+            }
+
+            // Kiểm tra xem người dùng có đang tô đen 2-3 dòng không -> gộp ngay thành 1 thẻ nghe!
+            const rawSelected = (range ? sel.toString() : '').trim();
+            const lines = rawSelected
+                .split(/\r?\n/)
+                .map(s => s.trim())
+                .filter(Boolean);
+
+            if (lines.length >= 2 && range) {
+                const l1 = lines[0];
+                const l2 = lines.length >= 3 ? lines[1] : '';
+                const l3 = lines.length >= 3 ? lines.slice(2).join(' · ') : lines[1];
+                insertSpeakCardIntoEditor(l1, l2, l3, range, null);
+                showToast(`Đã gộp ${lines.length} dòng thành thẻ nghe (chỉ đọc "${l1}")!`, 'success');
+                return;
+            }
+
+            // Lưu vị trí con trỏ để mở hộp thoại nhập nhanh 3 dòng
+            savedSpeakCardRange = range;
+            savedSpeakCardGrid = null;
+            if (range) {
+                const node = range.commonAncestorContainer.nodeType === 3
+                    ? range.commonAncestorContainer.parentElement
+                    : range.commonAncestorContainer;
+                savedSpeakCardGrid = node?.closest?.('.rule-examples-grid') || null;
+            }
+
+            document.getElementById('sc-line1').value = lines[0] || '';
+            document.getElementById('sc-line2').value = '';
+            document.getElementById('sc-line3').value = '';
+            document.getElementById('speak-card-modal').classList.remove('hidden');
+            setTimeout(() => document.getElementById('sc-line1')?.focus(), 50);
+        };
+
+        window.handleInsertSpeakCard = function(e, keepOpen = false) {
+            if (e) e.preventDefault();
+            const l1 = (document.getElementById('sc-line1')?.value || '').trim();
+            const l2 = (document.getElementById('sc-line2')?.value || '').trim();
+            const l3 = (document.getElementById('sc-line3')?.value || '').trim();
+
+            if (!l1) {
+                showToast('Vui lòng nhập Dòng 1 (Từ tiếng Anh cần đọc)!', 'error');
+                document.getElementById('sc-line1')?.focus();
+                return;
+            }
+
+            insertSpeakCardIntoEditor(l1, l2, l3, savedSpeakCardRange, savedSpeakCardGrid);
+            savedSpeakCardRange = null; // Các thẻ tiếp theo khi bấm "Chèn & Tạo tiếp" sẽ tự nối vào chung lưới savedSpeakCardGrid
+
+            if (keepOpen) {
+                document.getElementById('sc-line1').value = '';
+                document.getElementById('sc-line2').value = '';
+                document.getElementById('sc-line3').value = '';
+                document.getElementById('sc-line1').focus();
+                showToast(`Đã thêm thẻ "${l1}"! Mời nhập thẻ tiếp theo.`, 'success');
+            } else {
+                closeModal('speak-card-modal');
+                showToast(`Đã chèn thẻ nghe "${l1}"!`, 'success');
+            }
+        };
+
+        window.toggleRuleSoftBox = function() {
+            const editor = document.getElementById('re-rich-editor');
+            if (!editor) return;
+
+            const sel = window.getSelection();
+            let range = null;
+            if (sel && sel.rangeCount > 0 && editor.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+                range = sel.getRangeAt(0);
+            }
+
+            // Nếu con trỏ đang nằm trong 1 khung mờ sẵn có -> gỡ bỏ khung mờ (giữ nguyên nội dung bên trong)
+            if (range) {
+                const startEl = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
+                const existingBox = startEl?.closest?.('.rule-soft-box');
+                if (existingBox && editor.contains(existingBox)) {
+                    while (existingBox.firstChild) {
+                        existingBox.before(existingBox.firstChild);
+                    }
+                    existingBox.remove();
+                    markRuleBodyDirtyIfChanged();
+                    updateRuleEditorPreview();
+                    showToast('Đã gỡ khung mờ (giữ nguyên chữ bên trong).', 'info');
+                    return;
+                }
+            }
+
+            // Tạo khung mờ mới
+            const box = document.createElement('div');
+            box.className = 'rule-soft-box';
+            const ul = document.createElement('ul');
+
+            if (range && !range.collapsed) {
+                // Nếu đang bôi đen một danh sách <ul> có sẵn -> bọc nguyên danh sách đó vào khung mờ
+                const startEl = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
+                const endEl = range.endContainer.nodeType === 3 ? range.endContainer.parentElement : range.endContainer;
+                const startUl = startEl?.closest?.('ul');
+                const endUl = endEl?.closest?.('ul');
+
+                if (startUl && startUl === endUl && editor.contains(startUl) && !startUl.closest('.rule-soft-box')) {
+                    startUl.before(box);
+                    box.appendChild(startUl);
+                    if (!box.nextElementSibling) {
+                        const afterP = document.createElement('p');
+                        afterP.innerHTML = '<br>';
+                        box.after(afterP);
+                    }
+                    markRuleBodyDirtyIfChanged();
+                    updateRuleEditorPreview();
+                    showToast('Đã bọc danh sách vào khung mờ!', 'success');
+                    return;
+                }
+
+                // Bôi đen các dòng chữ thường -> gom thành từng dòng dấu tích xanh bên trong khung mờ
+                const selectedLines = sel.toString()
+                    .split(/\r?\n/)
+                    .map(s => s.trim())
+                    .filter(Boolean);
+
+                if (selectedLines.length > 0) {
+                    selectedLines.forEach(line => {
+                        const li = document.createElement('li');
+                        li.innerHTML = formatCleanDetailLine(line);
+                        ul.appendChild(li);
+                    });
+                    box.appendChild(ul);
+
+                    const afterP = document.createElement('p');
+                    afterP.innerHTML = '<br>';
+
+                    let anchorBlock = range.commonAncestorContainer.nodeType === 3
+                        ? range.commonAncestorContainer.parentElement
+                        : range.commonAncestorContainer;
+                    range.deleteContents();
+                    while (anchorBlock && anchorBlock.parentElement && anchorBlock.parentElement !== editor) {
+                        anchorBlock = anchorBlock.parentElement;
+                    }
+                    if (anchorBlock && anchorBlock.parentElement === editor) {
+                        anchorBlock.after(box, afterP);
+                        if (!anchorBlock.textContent.trim() && !anchorBlock.querySelector('table, .rule-example-card, button')) {
+                            anchorBlock.remove();
+                        }
+                    } else {
+                        editor.appendChild(box);
+                        editor.appendChild(afterP);
+                    }
+
+                    markRuleBodyDirtyIfChanged();
+                    updateRuleEditorPreview();
+                    showToast('Đã bọc nội dung vào khung mờ! (Bấm lại Khung mờ trong khung để gỡ)', 'success');
+                    return;
+                }
+            }
+
+            // Không bôi đen gì -> chèn 1 khung mờ mới sẵn sàng gõ
+            const li = document.createElement('li');
+            li.textContent = 'Nhập nội dung tại đây...';
+            ul.appendChild(li);
+            box.appendChild(ul);
+            const afterP = document.createElement('p');
+            afterP.innerHTML = '<br>';
+
+            if (range && editor.contains(range.commonAncestorContainer)) {
+                let anchorBlock = range.commonAncestorContainer.nodeType === 3
+                    ? range.commonAncestorContainer.parentElement
+                    : range.commonAncestorContainer;
+                while (anchorBlock && anchorBlock.parentElement && anchorBlock.parentElement !== editor) {
+                    anchorBlock = anchorBlock.parentElement;
+                }
+                if (anchorBlock && anchorBlock.parentElement === editor) {
+                    anchorBlock.after(box, afterP);
+                } else {
+                    editor.appendChild(box);
+                    editor.appendChild(afterP);
+                }
+            } else {
+                editor.appendChild(box);
+                editor.appendChild(afterP);
+            }
+
+            // Tự động chọn chữ mẫu để gõ đè luôn
+            editor.focus();
+            const newRange = document.createRange();
+            newRange.selectNodeContents(li);
+            sel.removeAllRanges();
+            sel.addRange(newRange);
+
+            markRuleBodyDirtyIfChanged();
+            updateRuleEditorPreview();
+            showToast('Đã tạo khung mờ mới! Bấm Enter để xuống dòng dấu tích xanh.', 'success');
+        };
+
+        window.insertRuleCalloutBox = function() {
+            const editor = document.getElementById('re-rich-editor');
+            if (!editor) return;
+            const selText = window.getSelection()?.toString()?.trim();
+            const inner = selText ? escapeHtml(selText) : '<b>Lưu ý:</b> Nhập nội dung quan trọng tại đây...';
+            editor.focus();
+            document.execCommand('insertHTML', false, `<div class="rule-callout-box">${inner}</div><p><br></p>`);
+            markRuleBodyDirtyIfChanged();
+            updateRuleEditorPreview();
+        };
+
+        window.promptInsertRuleTable = function() {
+            const rows = parseInt(prompt('Nhập số dòng (bao gồm dòng tiêu đề):', '3'), 10);
+            const cols = parseInt(prompt('Nhập số cột:', '3'), 10);
+            if (!rows || !cols || rows < 1 || cols < 1 || rows > 25 || cols > 10) return;
+
+            let tblHtml = '<table><thead><tr>';
+            for (let c = 1; c <= cols; c++) tblHtml += `<th>Cột ${c}</th>`;
+            tblHtml += '</tr></thead><tbody>';
+            for (let r = 1; r < rows; r++) {
+                tblHtml += '<tr>';
+                for (let c = 1; c <= cols; c++) tblHtml += '<td>Nội dung...</td>';
+                tblHtml += '</tr>';
+            }
+            tblHtml += '</tbody></table><p><br></p>';
+
+            const editor = document.getElementById('re-rich-editor');
+            editor.focus();
+            document.execCommand('insertHTML', false, tblHtml);
+            markRuleBodyDirtyIfChanged();
+            updateRuleEditorPreview();
+        };
+
+        window.modifyRuleTable = function(action) {
+            const sel = window.getSelection();
+            if (!sel || !sel.anchorNode) {
+                showToast('Hãy nhấn chuột vào 1 ô trong bảng trước!', 'info');
+                return;
+            }
+            const node = sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode;
+            const cell = node?.closest('td, th');
+            const row = cell?.closest('tr');
+            const table = cell?.closest('table');
+            if (!cell || !row || !table) {
+                showToast('Hãy đặt con trỏ chuột bên trong một ô của bảng!', 'info');
+                return;
+            }
+
+            const colIdx = cell.cellIndex;
+            if (action === 'addRow') {
+                const newRow = document.createElement('tr');
+                for (let i = 0; i < row.cells.length; i++) {
+                    const td = document.createElement('td');
+                    td.innerHTML = 'Nội dung...';
+                    newRow.appendChild(td);
+                }
+                row.after(newRow);
+            } else if (action === 'delRow') {
+                if (table.rows.length <= 1) table.remove();
+                else row.remove();
+            } else if (action === 'addCol') {
+                Array.from(table.rows).forEach((r, idx) => {
+                    const tag = (idx === 0 && r.parentElement?.tagName === 'THEAD') ? 'th' : 'td';
+                    const newCell = document.createElement(tag);
+                    newCell.innerHTML = tag === 'th' ? 'Cột mới' : 'Nội dung...';
+                    r.cells[colIdx]?.after(newCell);
+                });
+            } else if (action === 'delCol') {
+                if (row.cells.length <= 1) table.remove();
+                else Array.from(table.rows).forEach(r => r.cells[colIdx]?.remove());
+            }
+            markRuleBodyDirtyIfChanged();
+            updateRuleEditorPreview();
+        };
+
+        function renderRuleEditorQuizList() {
+            const container = document.getElementById('re-quiz-list');
+            document.getElementById('re-quiz-count').textContent = editorQuizDraft.length;
+            if (editorQuizDraft.length === 0) {
+                container.innerHTML = '<div class="text-xs text-slate-400 italic">Chưa có câu hỏi trắc nghiệm nào.</div>';
+                updateRuleEditorPreview();
+                return;
+            }
+            container.innerHTML = editorQuizDraft.map((q, idx) => `
+                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-brand-700">Câu ${idx + 1}</span>
+                        <button type="button" onclick="removeRuleEditorQuizItem(${idx})" class="text-xs text-rose-600 hover:underline font-semibold">Xóa câu</button>
+                    </div>
+                    <input type="text" value="${escapeHtml(q.q)}" oninput="updateRuleQuizField(${idx}, 'q', this.value)" placeholder="Nhập câu hỏi..." class="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        ${[0, 1, 2, 3].map(oIdx => `
+                            <div class="flex items-center gap-1.5">
+                                <input type="radio" name="re-ans-${idx}" ${q.answer === oIdx ? 'checked' : ''} onchange="updateRuleQuizField(${idx}, 'answer', ${oIdx})" title="Chọn làm đáp án đúng">
+                                <input type="text" value="${escapeHtml(q.options?.[oIdx] || '')}" oninput="updateRuleQuizOption(${idx}, ${oIdx}, this.value)" placeholder="Đáp án ${String.fromCharCode(65 + oIdx)}" class="flex-1 px-2.5 py-1 rounded-lg border border-slate-200 text-xs">
+                            </div>
+                        `).join('')}
+                    </div>
+                    <input type="text" value="${escapeHtml(q.explain || '')}" oninput="updateRuleQuizField(${idx}, 'explain', this.value)" placeholder="Giải thích đáp án..." class="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-xs">
+                </div>
+            `).join('');
+            updateRuleEditorPreview();
+        }
+
+        window.addRuleEditorQuizItem = function() {
+            editorQuizDraft.push({ q: '', options: ['', '', '', ''], answer: 0, explain: '' });
+            renderRuleEditorQuizList();
+        };
+
+        window.removeRuleEditorQuizItem = function(idx) {
+            editorQuizDraft.splice(idx, 1);
+            renderRuleEditorQuizList();
+        };
+
+        window.updateRuleQuizField = function(idx, field, value) {
+            if (editorQuizDraft[idx]) editorQuizDraft[idx][field] = value;
+            updateRuleEditorPreview();
+        };
+
+        window.updateRuleQuizOption = function(idx, optIdx, value) {
+            if (editorQuizDraft[idx]) editorQuizDraft[idx].options[optIdx] = value;
+            updateRuleEditorPreview();
+        };
+
+        window.handleSaveRule = async function(e) {
+            e.preventDefault();
+            if (!hasPerm('content')) {
+                showToast('Bạn không có quyền Nội dung để lưu quy tắc!', 'error');
+                return;
+            }
+
+            const existingId = document.getElementById('re-id').value.trim();
+            const existing = existingId ? appRules.find(r => r.id === existingId) : null;
+            const cleanQuiz = editorQuizDraft.filter(q => q.q.trim() && q.options.some(o => o.trim()));
+
+            markRuleBodyDirtyIfChanged();
+            const shouldSaveCustomHtml = !existing || !ruleEditorOriginalPoints.length || ruleEditorHadCustomHtml || ruleEditorBodyDirty;
+            const ruleObj = {
+                id: existingId || ('rule_' + Date.now()),
+                num: document.getElementById('re-num').value.trim() || String(appRules.length + 1).padStart(2, '0'),
+                group: document.getElementById('re-group').value.trim() || 'Ngữ pháp',
+                category: document.getElementById('re-category').value.trim(),
+                title: document.getElementById('re-title').value.trim(),
+                shortDesc: document.getElementById('re-shortdesc').value.trim(),
+                summary: document.getElementById('re-summary').value.trim(),
+                formula: document.getElementById('re-formula').value.trim(),
+                tip: document.getElementById('re-tip').value.trim(),
+                icon: existing?.icon || 'fa-book-open',
+                accent: existing?.accent || 'blue',
+                customHtml: shouldSaveCustomHtml ? getCleanEditorHtml() : '',
+                points: ruleEditorOriginalPoints.length ? ruleEditorOriginalPoints : (existing?.points || []),
+                quiz: cleanQuiz,
+                updatedAt: new Date().toISOString()
+            };
+
+            await saveRuleDoc(ruleObj);
+            activeRuleId = ruleObj.id;
+            activeRuleGroupFilter = 'all';
+            rulesDisplayMode = 'lesson';
+            activeRuleDetailTab = 'theory';
+            navigateTo('rules');
+            showToast(existingId ? 'Đã cập nhật quy tắc!' : 'Đã thêm quy tắc mới!', 'success');
+        };
+
+        window.confirmDeleteRule = function(ruleId) {
+            if (!hasPerm('content')) {
+                showToast('Bạn không có quyền Nội dung để xóa quy tắc!', 'error');
+                return;
+            }
+            const rule = appRules.find(r => r.id === ruleId);
+            if (!rule) return;
+            openConfirmModal(
+                'Xóa quy tắc?',
+                `Bạn có chắc chắn muốn xóa quy tắc "${rule.title}" không?`,
+                async () => {
+                    await deleteRuleDoc(ruleId);
+                    activeRuleId = appRules[0]?.id || null;
+                    renderEnglishRules();
+                    showToast('Đã xóa quy tắc.', 'success');
+                }
+            );
+        };
+
+        initAppRules();
+
         const RULE_QUICK_CHIPS = [
             { label: 'Trọng âm', query: 'trọng âm' },
             { label: 'Đuôi -ed', query: 'đuôi -ed' },
@@ -7585,7 +9600,8 @@
         }
 
         function getGroupMeta(groupId) {
-            return RULE_GROUPS.find(g => g.id === groupId) || RULE_GROUPS[0];
+            const dynGroups = getDynamicRuleGroups();
+            return dynGroups.find(g => g.id === groupId) || dynGroups[0];
         }
 
         function getRuleQuizState(ruleId) {
@@ -7618,7 +9634,7 @@
 
         function splitFormulaParts(formulaStr) {
             return String(formulaStr || '')
-                .split(/\s*\|\s*/)
+                .split(/\r?\n|\s*\|\s*/)
                 .map(s => s.trim())
                 .filter(Boolean);
         }
@@ -7832,8 +9848,28 @@
             // 1. Tóm tắt 3 giây dạng thẻ trực quan
             const formulaHtml = renderFormulaCardsHtml(rule.formula, highlightQuery);
 
-            // 2. Các phần lý thuyết chính
-            const sectionsHtml = rule.points.map((pt, pIdx) => {
+            const tipHtml = rule.tip ? `
+                <div class="rounded-2xl bg-amber-50/80 border border-amber-200/80 px-5 py-4 flex items-start gap-3 text-sm text-amber-900">
+                    <i class="fa-solid fa-lightbulb text-amber-500 mt-0.5 shrink-0 text-base"></i>
+                    <div><span class="font-extrabold">Mẹo nhớ nhanh: </span>${highlightQuery ? highlightTextHtml(rule.tip, highlightQuery) : escapeHtml(rule.tip)}</div>
+                </div>
+            ` : '';
+
+            // Nếu Admin đã chỉnh sửa trực tiếp bằng trình soạn thảo WYSIWYG
+            if (rule.customHtml) {
+                return `
+                    <div class="space-y-6 animate-fade-in">
+                        ${formulaHtml}
+                        <div class="rule-rich-content overflow-x-auto">
+                            ${rule.customHtml}
+                        </div>
+                        ${tipHtml}
+                    </div>
+                `;
+            }
+
+            // 2. Các phần lý thuyết chính (dữ liệu chuẩn mặc định)
+            const sectionsHtml = (rule.points || []).map((pt, pIdx) => {
                 const bulletsHtml = (pt.bullets && pt.bullets.length) ? `
                     <div class="rounded-2xl bg-slate-50/80 border border-slate-200/70 p-4 sm:p-5 space-y-2.5">
                         ${pt.bullets.map(b => {
@@ -7896,10 +9932,10 @@
         }
 
         function buildCheatSheetHtml() {
-            const filtered = ENGLISH_RULES_DATA.filter(r => activeRuleGroupFilter === 'all' || r.group === activeRuleGroupFilter);
+            const filtered = appRules.filter(r => activeRuleGroupFilter === 'all' || r.group === activeRuleGroupFilter);
             return `
                 <div class="space-y-8 animate-fade-in">
-                    ${RULE_GROUPS.map(grp => {
+                    ${getDynamicRuleGroups().map(grp => {
                         const items = filtered.filter(r => r.group === grp.id);
                         if (!items.length) return '';
                         return `
@@ -7977,26 +10013,28 @@
                         const stats = getRuleStats(rule);
                         return `
                             <article class="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden">
-                                <div class="px-5 sm:px-7 py-4 sm:py-5 border-b border-slate-100 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                    <div class="min-w-0">
-                                        <div class="flex flex-wrap items-center gap-2 mb-1">
-                                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg border text-[11px] font-bold uppercase tracking-wider ${grpMeta.pill}">
-                                                Bài ${escapeHtml(rule.num)} · ${escapeHtml(grpMeta.short)}
-                                            </span>
+                                <div class="px-5 sm:px-7 py-4 sm:py-5 border-b border-slate-100 bg-slate-50/60">
+                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                        <div class="min-w-0">
+                                            <div class="flex flex-wrap items-center gap-2 mb-1">
+                                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-lg border text-[11px] font-bold uppercase tracking-wider ${grpMeta.pill}">
+                                                    Bài ${escapeHtml(rule.num)} · ${escapeHtml(grpMeta.short)}
+                                                </span>
+                                            </div>
+                                            <h3 class="text-lg sm:text-xl font-extrabold text-slate-900 leading-snug">${highlightTextHtml(rule.title, query)}</h3>
                                         </div>
-                                        <h3 class="text-lg sm:text-xl font-extrabold text-slate-900 leading-snug">${highlightTextHtml(rule.title, query)}</h3>
-                                        <p class="text-xs sm:text-sm text-slate-500 mt-1">${highlightTextHtml(rule.summary, query)}</p>
+                                        <div class="flex items-center gap-2 shrink-0">
+                                            <button type="button" onclick="openRuleLessonFromSearch('${escapeJs(rule.id)}', 'theory')"
+                                                class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center gap-1.5">
+                                                <i class="fa-solid fa-expand text-[11px]"></i> Mở riêng bài này
+                                            </button>
+                                            <button type="button" onclick="openRuleLessonFromSearch('${escapeJs(rule.id)}', 'quiz')"
+                                                class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-xs transition-all flex items-center gap-1.5">
+                                                <i class="fa-solid fa-pen-to-square text-[11px]"></i> Làm ${stats.total} câu
+                                            </button>
+                                        </div>
                                     </div>
-                                    <div class="flex items-center gap-2 shrink-0">
-                                        <button type="button" onclick="openRuleLessonFromSearch('${escapeJs(rule.id)}', 'theory')"
-                                            class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center gap-1.5">
-                                            <i class="fa-solid fa-expand text-[11px]"></i> Mở riêng bài này
-                                        </button>
-                                        <button type="button" onclick="openRuleLessonFromSearch('${escapeJs(rule.id)}', 'quiz')"
-                                            class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-xs transition-all flex items-center gap-1.5">
-                                            <i class="fa-solid fa-pen-to-square text-[11px]"></i> Làm ${stats.total} câu
-                                        </button>
-                                    </div>
+                                    ${rule.summary ? `<p class="text-xs sm:text-sm text-slate-500 mt-2.5 w-full leading-relaxed">${highlightTextHtml(rule.summary, query)}</p>` : ''}
                                 </div>
                                 <div class="p-5 sm:p-7">
                                     ${buildRuleTheoryHtml(rule, query)}
@@ -8179,11 +10217,12 @@
 
         function getFilteredRules(ignoreGroupWhenSearching = false) {
             const rawKw = rulesSearchQuery.trim();
-            return ENGLISH_RULES_DATA.filter(rule => {
+            return appRules.filter(rule => {
                 if (!(ignoreGroupWhenSearching && rawKw) && activeRuleGroupFilter !== 'all' && rule.group !== activeRuleGroupFilter) {
                     return false;
                 }
                 if (!rawKw) return true;
+                const customPlain = rule.customHtml ? String(rule.customHtml).replace(/<[^>]+>/g, ' ') : '';
                 const haystack = [
                     rule.num,
                     `bai ${rule.num}`,
@@ -8194,7 +10233,8 @@
                     rule.formula,
                     rule.summary,
                     rule.tip,
-                    ...rule.points.flatMap(p => [
+                    customPlain,
+                    ...(rule.points || []).flatMap(p => [
                         p.heading,
                         ...(p.bullets || []),
                         ...(p.rows || []).map(r => `${r.rule || ''} ${r.subject || ''} ${r.object || ''} ${r.meaning || ''} ${r.targetBadge || ''} ${(r.leftList || []).map(x => `${x.word} ${x.vi}`).join(' ')} ${r.detail || ''} ${r.example || ''}`),
@@ -8274,7 +10314,7 @@
         };
 
         window.jumpRuleQuizQuestion = function(ruleId, targetIdx) {
-            const rule = ENGLISH_RULES_DATA.find(r => r.id === ruleId);
+            const rule = appRules.find(r => r.id === ruleId);
             if (!rule || !rule.quiz) return;
             const state = getRuleQuizState(ruleId);
             state.currentIdx = Math.max(0, Math.min(targetIdx, rule.quiz.length - 1));
@@ -8305,19 +10345,21 @@
             const root = document.getElementById('rules-root');
             if (!root) return;
 
+            const isAdmin = hasPerm('content');
+            const dynGroups = getDynamicRuleGroups();
             const isSearching = rulesSearchQuery.trim().length > 0;
             const matchedRules = getFilteredRules(true);
-            const totalAllQuiz = ENGLISH_RULES_DATA.reduce((sum, r) => sum + (r.quiz || []).length, 0);
+            const totalAllQuiz = appRules.reduce((sum, r) => sum + (r.quiz || []).length, 0);
 
             if (matchedRules.length > 0 && !matchedRules.some(r => r.id === activeRuleId)) {
                 activeRuleId = matchedRules[0].id;
             }
 
             const filterChips = [
-                { id: 'all', label: `Tất cả (${ENGLISH_RULES_DATA.length})` },
-                ...RULE_GROUPS.map(g => ({
+                { id: 'all', label: `Tất cả (${appRules.length})` },
+                ...dynGroups.map(g => ({
                     id: g.id,
-                    label: `${g.short} (${ENGLISH_RULES_DATA.filter(r => r.group === g.id).length})`
+                    label: `${g.short} (${appRules.filter(r => r.group === g.id).length})`
                 }))
             ];
 
@@ -8341,11 +10383,18 @@
                                 <i class="fa-solid fa-book-bookmark text-brand-600"></i>
                                 <span>Quy tắc Tiếng Anh</span>
                             </h2>
-                            <p class="text-sm text-slate-500 mt-0.5">${ENGLISH_RULES_DATA.length} quy tắc trọng tâm · ${totalAllQuiz} câu trắc nghiệm — gõ không dấu vẫn tìm ra ngay đầy đủ nội dung.</p>
+                            <p class="text-sm text-slate-500 mt-0.5">${appRules.length} quy tắc trọng tâm · ${totalAllQuiz} câu trắc nghiệm — gõ không dấu vẫn tìm ra ngay đầy đủ nội dung.</p>
                         </div>
-                        <div class="inline-flex p-1 rounded-2xl bg-slate-100 self-start lg:self-auto">
-                            ${viewSwitchBtn('lesson', 'fa-book-open', 'Học từng bài')}
-                            ${viewSwitchBtn('cheatsheet', 'fa-table-cells-large', 'Tra nhanh 11 bài')}
+                        <div class="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+                            ${isAdmin ? `
+                                <button type="button" onclick="openRuleEditorModal()" class="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition-all flex items-center gap-1.5">
+                                    <i class="fa-solid fa-plus"></i> Thêm quy tắc mới
+                                </button>
+                            ` : ''}
+                            <div class="inline-flex p-1 rounded-2xl bg-slate-100">
+                                ${viewSwitchBtn('lesson', 'fa-book-open', 'Học từng bài')}
+                                ${viewSwitchBtn('cheatsheet', 'fa-table-cells-large', `Tra nhanh ${appRules.length} bài`)}
+                            </div>
                         </div>
                     </div>
 
@@ -8389,7 +10438,7 @@
                             <p class="text-sm font-semibold text-slate-700">Không tìm thấy quy tắc phù hợp với "${escapeHtml(rulesSearchQuery)}".</p>
                             <p class="text-xs text-slate-400 mt-1">Thử gõ ngắn gọn hơn như: ed, ing, to be, have, nối âm, trọng âm...</p>
                             <button type="button" onclick="clearRulesSearch()" class="mt-4 px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold transition-colors">
-                                Xem lại tất cả ${ENGLISH_RULES_DATA.length} quy tắc
+                                Xem lại tất cả ${appRules.length} quy tắc
                             </button>
                         </div>
                     `;
@@ -8460,7 +10509,7 @@
             const sidebarHtml = `
                 <aside class="hidden lg:block lg:col-span-4 xl:col-span-3 lg:sticky lg:top-20 bg-white rounded-3xl border border-slate-200/80 shadow-sm p-3.5 space-y-4">
                     <div class="flex flex-wrap gap-1 p-1 bg-slate-100/80 rounded-xl">
-                        ${['all', ...RULE_GROUPS.map(grp => grp.id)].map(g => {
+                        ${['all', ...dynGroups.map(grp => grp.id)].map(g => {
                             const isAct = activeRuleGroupFilter === g;
                             const lbl = g === 'all' ? 'Tất cả' : g;
                             return `
@@ -8473,7 +10522,7 @@
                     </div>
 
                     <div class="space-y-4">
-                        ${RULE_GROUPS.map(grp => {
+                        ${dynGroups.map(grp => {
                             const items = matchedRules.filter(r => r.group === grp.id);
                             if (items.length === 0) return '';
                             return `
@@ -8509,6 +10558,17 @@
                 </aside>
             `;
 
+            if (matchedRules.length === 0) {
+                root.innerHTML = `
+                    ${headerHtml}
+                    <div class="bg-white rounded-3xl p-12 border border-slate-200/80 text-center shadow-sm">
+                        <p class="text-sm font-semibold text-slate-600">Chưa có quy tắc nào trong mục này.</p>
+                        ${isAdmin ? `<button type="button" onclick="openRuleEditorModal()" class="mt-4 px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold"><i class="fa-solid fa-plus mr-1"></i> Thêm quy tắc mới</button>` : ''}
+                    </div>
+                `;
+                return;
+            }
+
             const ruleIdx = matchedRules.findIndex(r => r.id === activeRuleId);
             const rule = matchedRules[ruleIdx];
             const prevRule = ruleIdx > 0 ? matchedRules[ruleIdx - 1] : null;
@@ -8530,11 +10590,20 @@
                         <div class="px-6 sm:px-8 pt-6 sm:pt-7 pb-5 border-b border-slate-100">
                             <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                                 <div class="min-w-0">
-                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold uppercase tracking-wider mb-2 ${grpMeta.pill}">
-                                        <span>Bài ${escapeHtml(rule.num)} · ${escapeHtml(grpMeta.short)}</span>
-                                    </span>
+                                    <div class="flex flex-wrap items-center gap-2 mb-2">
+                                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold uppercase tracking-wider ${grpMeta.pill}">
+                                            <span>Bài ${escapeHtml(rule.num)} · ${escapeHtml(grpMeta.short)}</span>
+                                        </span>
+                                        ${isAdmin ? `
+                                            <button type="button" onclick="openRuleEditorModal('${escapeJs(rule.id)}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-[11px] font-bold transition-all">
+                                                <i class="fa-solid fa-pen"></i> Sửa bài này
+                                            </button>
+                                            <button type="button" onclick="confirmDeleteRule('${escapeJs(rule.id)}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-[11px] font-bold transition-all">
+                                                <i class="fa-solid fa-trash"></i> Xóa
+                                            </button>
+                                        ` : ''}
+                                    </div>
                                     <h3 class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-tight">${escapeHtml(rule.title)}</h3>
-                                    <p class="text-sm sm:text-[15px] text-slate-500 leading-relaxed mt-1.5">${escapeHtml(rule.summary)}</p>
                                 </div>
 
                                 <div class="flex items-center gap-1 p-1 rounded-2xl bg-slate-100 shrink-0 w-full sm:w-auto self-start">
@@ -8548,6 +10617,7 @@
                                     </button>
                                 </div>
                             </div>
+                            ${rule.summary ? `<p class="text-sm sm:text-[15px] text-slate-500 leading-relaxed mt-3 w-full">${escapeHtml(rule.summary)}</p>` : ''}
                         </div>
 
                         <div class="p-6 sm:p-8">
@@ -8594,9 +10664,28 @@
             `;
         };
         // ============================================================
-        // 10. ADMIN DASHBOARD
+        // 10. ADMIN DASHBOARD & GRANULAR PERMISSION MANAGEMENT
         // ============================================================
+        function getAllowedAdminTabs() {
+            const tabs = [];
+            if (hasPerm('accounts')) tabs.push('users');
+            if (hasPerm('moderation')) tabs.push('topics');
+            if (isAdminUser()) tabs.push('history');
+            return tabs;
+        }
+
         window.switchAdminTab = function(tab) {
+            const allowed = getAllowedAdminTabs();
+            if (allowed.length === 0) {
+                navigateTo('my-topics');
+                return;
+            }
+            if (!allowed.includes(tab)) {
+                showToast('Bạn không có quyền truy cập mục này!', 'error');
+                tab = allowed[0];
+            }
+            currentAdminTab = tab;
+
             const usersPanel = document.getElementById('admin-panel-users');
             const topicsPanel = document.getElementById('admin-panel-topics');
             const historyPanel = document.getElementById('admin-panel-history');
@@ -8607,115 +10696,306 @@
             const activeCls = 'px-4 py-2 rounded-xl text-sm font-semibold transition-all bg-brand-600 text-white shadow-sm';
             const inactiveCls = 'px-4 py-2 rounded-xl text-sm font-semibold transition-all bg-white text-slate-600 border border-slate-200 hover:bg-slate-50';
 
-            usersPanel.classList.toggle('hidden', tab !== 'users');
-            topicsPanel.classList.toggle('hidden', tab !== 'topics');
-            historyPanel.classList.toggle('hidden', tab !== 'history');
+            if (usersPanel) usersPanel.classList.toggle('hidden', tab !== 'users' || !hasPerm('accounts'));
+            if (topicsPanel) topicsPanel.classList.toggle('hidden', tab !== 'topics' || !hasPerm('moderation'));
+            if (historyPanel) historyPanel.classList.toggle('hidden', tab !== 'history' || !isAdminUser());
 
-            usersTab.className = tab === 'users' ? activeCls : inactiveCls;
-            topicsTab.className = tab === 'topics' ? activeCls : inactiveCls;
-            historyTab.className = tab === 'history' ? activeCls : inactiveCls;
+            if (usersTab) usersTab.className = (tab === 'users' ? activeCls : inactiveCls) + (hasPerm('accounts') ? '' : ' hidden');
+            if (topicsTab) topicsTab.className = (tab === 'topics' ? activeCls : inactiveCls) + (hasPerm('moderation') ? '' : ' hidden');
+            if (historyTab) historyTab.className = (tab === 'history' ? activeCls : inactiveCls) + (isAdminUser() ? '' : ' hidden');
 
-            if (tab === 'history') renderAdminHistory();
+            if (tab === 'history' && isAdminUser()) renderAdminHistory();
         };
 
         function renderAdminDashboard() {
-            const totalWords = appTopics.reduce((sum, t) => sum + ((t.words || []).length), 0);
-            document.getElementById('admin-stat-users').textContent = appUsers.length;
-            document.getElementById('admin-stat-topics').textContent = appTopics.length;
-            document.getElementById('admin-stat-words').textContent = totalWords;
-            renderAdminHistory();
+            const allowedTabs = getAllowedAdminTabs();
+            if (allowedTabs.length === 0) {
+                navigateTo('my-topics');
+                return;
+            }
 
+            const isSuperAdmin = isAdminUser();
+            const canAccounts = hasPerm('accounts');
+            const canModeration = hasPerm('moderation');
+
+            // Tiêu đề & mô tả theo đúng quyền hiện tại
+            const titleEl = document.getElementById('admin-page-title');
+            const subEl = document.getElementById('admin-page-subtitle');
+            if (titleEl && subEl) {
+                if (isSuperAdmin) {
+                    titleEl.innerHTML = '<i class="fa-solid fa-shield-halved text-brand-600"></i> Bảng Điều Khiển Quản Trị (Toàn quyền)';
+                    subEl.textContent = 'Toàn quyền quản lý tài khoản, phân quyền / cắt chức, kiểm duyệt chủ đề và nội dung hệ thống.';
+                } else if (canAccounts && canModeration) {
+                    titleEl.innerHTML = '<i class="fa-solid fa-shield-halved text-brand-600"></i> Quản lý Tài khoản & Kiểm duyệt';
+                    subEl.textContent = 'Bạn được cấp quyền xem danh sách tài khoản và kiểm duyệt chủ đề / từ vựng.';
+                } else if (canAccounts) {
+                    titleEl.innerHTML = '<i class="fa-solid fa-user-gear text-brand-600"></i> Quản lý Tài khoản';
+                    subEl.textContent = 'Bạn được cấp quyền xem danh sách tài khoản trên hệ thống.';
+                } else {
+                    titleEl.innerHTML = '<i class="fa-solid fa-gavel text-amber-600"></i> Kiểm duyệt Chủ đề';
+                    subEl.textContent = 'Bạn được cấp quyền kiểm duyệt, xóa chủ đề vi phạm và xóa các từ bên trong chủ đề.';
+                }
+            }
+
+            // Chỉ hiển thị KPI tương ứng với quyền được cấp (không lộ số liệu của quyền khác)
+            const kpiUsers = document.getElementById('admin-kpi-users');
+            const kpiTopics = document.getElementById('admin-kpi-topics');
+            const kpiWords = document.getElementById('admin-kpi-words');
+            const kpiGrid = document.getElementById('admin-kpi-grid');
+            if (kpiUsers) kpiUsers.classList.toggle('hidden', !canAccounts);
+            if (kpiTopics) kpiTopics.classList.toggle('hidden', !canModeration);
+            if (kpiWords) kpiWords.classList.toggle('hidden', !canModeration);
+            if (kpiGrid) {
+                const visibleKpis = (canAccounts ? 1 : 0) + (canModeration ? 2 : 0);
+                kpiGrid.className = `grid grid-cols-1 ${visibleKpis === 1 ? 'sm:grid-cols-1 max-w-sm' : (visibleKpis === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-3')} gap-4 mb-6`;
+            }
+
+            if (canAccounts) {
+                document.getElementById('admin-stat-users').textContent = appUsers.length;
+            }
+            if (canModeration) {
+                const totalWords = appTopics.reduce((sum, t) => sum + ((t.words || []).length), 0);
+                document.getElementById('admin-stat-topics').textContent = appTopics.length;
+                document.getElementById('admin-stat-words').textContent = totalWords;
+            }
+
+            // Đảm bảo đang đứng ở 1 tab hợp lệ với quyền hiện tại
+            if (!allowedTabs.includes(currentAdminTab)) {
+                currentAdminTab = allowedTabs[0];
+            }
+            switchAdminTab(currentAdminTab);
+
+            // 1. Render bảng Tài khoản (Chỉ khi có quyền accounts)
             const usersTbody = document.getElementById('admin-users-tbody');
-            usersTbody.innerHTML = appUsers.map(u => {
-                const isSelf = currentUser && u.id === currentUser.id;
-                const isAdmin = u.role === 'admin';
-                const ipDisplay = u.lastIp || 'Chưa ghi nhận';
-                return `
+            const readonlyBanner = document.getElementById('admin-users-readonly-banner');
+            const thPwd = document.getElementById('admin-th-pwd');
+            const thActions = document.getElementById('admin-th-actions');
+
+            if (readonlyBanner) readonlyBanner.classList.toggle('hidden', isSuperAdmin || !canAccounts);
+            if (thPwd) thPwd.classList.toggle('hidden', !isSuperAdmin);
+            if (thActions) thActions.classList.toggle('hidden', !isSuperAdmin);
+
+            if (canAccounts && usersTbody) {
+                usersTbody.innerHTML = appUsers.map(u => {
+                    const isSelf = currentUser && u.id === currentUser.id;
+                    const isTargetAdmin = u.role === 'admin';
+                    const targetHasPerms = isTargetAdmin || hasAnySubPerm(u);
+                    const ipDisplay = u.lastIp || 'Chưa ghi nhận';
+                    return `
+                        <tr class="hover:bg-slate-50/70 transition-colors">
+                            <td class="py-3.5 px-5">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-8 h-8 rounded-lg ${isTargetAdmin ? 'bg-indigo-100 text-indigo-700' : 'bg-brand-100 text-brand-700'} font-bold text-xs flex items-center justify-center overflow-hidden shrink-0">
+                                        ${(u.avatarUrl && (u.avatarUrl.startsWith('data:image/') || u.avatarUrl.startsWith('https://')))
+                                            ? `<img src="${escapeHtml(u.avatarUrl)}" alt="Avatar" class="w-full h-full object-cover">`
+                                            : escapeHtml((u.displayName || 'U').charAt(0).toUpperCase())}
+                                    </div>
+                                    <span class="font-bold text-slate-800">${escapeHtml(u.displayName)}${isSelf ? ' <span class="text-[11px] font-semibold text-brand-600">(Bạn)</span>' : ''}</span>
+                                </div>
+                            </td>
+                            <td class="py-3.5 px-5 font-mono text-xs text-slate-700">${escapeHtml(u.username)}</td>
+                            ${isSuperAdmin ? `
+                                <td class="py-3.5 px-5">
+                                    <div class="inline-flex items-center gap-1.5 font-mono text-xs bg-slate-100 px-2.5 py-1 rounded-lg text-slate-700">
+                                        <span id="admin-pwd-${escapeHtml(u.id)}" data-pwd="${escapeHtml(u.password || '')}">••••••••</span>
+                                        <button type="button" onclick="toggleAdminUserPassword('${escapeJs(u.id)}', this)" class="text-slate-400 hover:text-brand-600 transition-colors" title="Hiện / Ẩn mật khẩu">
+                                            <i class="fa-regular fa-eye text-[11px]"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            ` : ''}
+                            <td class="py-3.5 px-5">
+                                <span class="inline-flex items-center gap-1.5 font-mono text-xs px-2.5 py-1 rounded-lg ${ipDisplay !== 'Chưa ghi nhận' ? 'bg-blue-50 text-brand-700 border border-blue-200/70' : 'bg-slate-100 text-slate-500'}">
+                                    <i class="fa-solid fa-network-wired text-[10px]"></i>
+                                    ${escapeHtml(ipDisplay)}
+                                </span>
+                            </td>
+                            <td class="py-3.5 px-5">
+                                ${renderUserPermBadgesHtml(u)}
+                            </td>
+                            <td class="py-3.5 px-5">
+                                <span class="px-2.5 py-1 rounded-full text-xs font-bold ${u.locked ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'}">
+                                    ${u.locked ? 'Đã khóa' : 'Hoạt động'}
+                                </span>
+                            </td>
+                            ${isSuperAdmin ? `
+                                <td class="py-3.5 px-5 text-right">
+                                    ${isSelf ? '<span class="text-xs text-slate-400 italic">Tài khoản hiện tại</span>' : `
+                                        <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                            <button onclick="openPermModal('${escapeJs(u.id)}')" class="px-2.5 py-1.5 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200/70 text-xs font-bold transition-all flex items-center gap-1" title="Phân 3 quyền hoặc lên Admin">
+                                                <i class="fa-solid fa-user-shield text-[11px]"></i> Phân quyền
+                                            </button>
+                                            ${targetHasPerms ? `
+                                                <button onclick="adminRevokeAllPermissions('${escapeJs(u.id)}')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/70 text-xs font-bold transition-all" title="Cắt toàn bộ quyền hạn về Học viên thường">
+                                                    Cắt chức
+                                                </button>
+                                            ` : ''}
+                                            <button onclick="adminToggleLock('${escapeJs(u.id)}')" class="px-2.5 py-1.5 rounded-lg ${u.locked ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700' : 'bg-amber-50 hover:bg-amber-100 text-amber-700'} text-xs font-semibold transition-all">
+                                                ${u.locked ? 'Mở khóa' : 'Khóa'}
+                                            </button>
+                                            <button onclick="adminDeleteUser('${escapeJs(u.id)}')" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all" title="Xóa tài khoản">
+                                                <i class="fa-solid fa-trash text-xs"></i>
+                                            </button>
+                                        </div>
+                                    `}
+                                </td>
+                            ` : ''}
+                        </tr>
+                    `;
+                }).join('');
+            } else if (usersTbody) {
+                usersTbody.innerHTML = '';
+            }
+
+            // 2. Render bảng Kiểm duyệt Chủ đề (Chỉ khi có quyền moderation)
+            const topicsTbody = document.getElementById('admin-topics-tbody');
+            if (canModeration && topicsTbody) {
+                topicsTbody.innerHTML = appTopics.map(t => `
                     <tr class="hover:bg-slate-50/70 transition-colors">
                         <td class="py-3.5 px-5">
-                            <div class="flex items-center gap-3">
-                                <div class="w-8 h-8 rounded-lg ${isAdmin ? 'bg-indigo-100 text-indigo-700' : 'bg-brand-100 text-brand-700'} font-bold text-xs flex items-center justify-center overflow-hidden shrink-0">
-                                    ${(u.avatarUrl && (u.avatarUrl.startsWith('data:image/') || u.avatarUrl.startsWith('https://')))
-                                        ? `<img src="${escapeHtml(u.avatarUrl)}" alt="Avatar" class="w-full h-full object-cover">`
-                                        : escapeHtml((u.displayName || 'U').charAt(0).toUpperCase())}
-                                </div>
-                                <span class="font-bold text-slate-800">${escapeHtml(u.displayName)}${isSelf ? ' <span class="text-[11px] font-semibold text-brand-600">(Bạn)</span>' : ''}</span>
-                            </div>
+                            <div class="font-bold text-slate-800">${escapeHtml(t.title)}</div>
+                            <div class="text-[11px] font-mono text-slate-400">${escapeHtml(t.shareCode || '')}</div>
                         </td>
-                        <td class="py-3.5 px-5 font-mono text-xs text-slate-700">${escapeHtml(u.username)}</td>
+                        <td class="py-3.5 px-5 text-slate-600">${escapeHtml(t.ownerName || 'Ẩn danh')}</td>
+                        <td class="py-3.5 px-5 font-semibold text-brand-700">${(t.words || []).length} từ</td>
                         <td class="py-3.5 px-5">
-                            <div class="inline-flex items-center gap-1.5 font-mono text-xs bg-slate-100 px-2.5 py-1 rounded-lg text-slate-700">
-                                <span id="admin-pwd-${escapeHtml(u.id)}" data-pwd="${escapeHtml(u.password || '')}">••••••••</span>
-                                <button type="button" onclick="toggleAdminUserPassword('${escapeJs(u.id)}', this)" class="text-slate-400 hover:text-brand-600 transition-colors" title="Hiện / Ẩn mật khẩu">
-                                    <i class="fa-regular fa-eye text-[11px]"></i>
+                            <button onclick="adminToggleTopicPublic('${escapeJs(t.id)}')" class="px-2.5 py-1 rounded-full text-xs font-bold transition-all ${t.isPublic ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
+                                ${t.isPublic ? '<i class="fa-solid fa-globe mr-1"></i>Công khai' : '<i class="fa-solid fa-lock mr-1"></i>Riêng tư'}
+                            </button>
+                        </td>
+                        <td class="py-3.5 px-5 text-right">
+                            <div class="inline-flex items-center gap-1.5">
+                                <button onclick="openTopicDetail('${escapeJs(t.id)}')" class="px-2.5 py-1.5 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-semibold transition-all" title="Mở chủ đề để kiểm duyệt / xóa từ">
+                                    Xem & Xóa từ
+                                </button>
+                                <button onclick="confirmDeleteTopic('${escapeJs(t.id)}')" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all" title="Xóa chủ đề">
+                                    <i class="fa-solid fa-trash text-xs"></i>
                                 </button>
                             </div>
                         </td>
-                        <td class="py-3.5 px-5">
-                            <span class="inline-flex items-center gap-1.5 font-mono text-xs px-2.5 py-1 rounded-lg ${ipDisplay !== 'Chưa ghi nhận' ? 'bg-blue-50 text-brand-700 border border-blue-200/70' : 'bg-slate-100 text-slate-500'}">
-                                <i class="fa-solid fa-network-wired text-[10px]"></i>
-                                ${escapeHtml(ipDisplay)}
-                            </span>
-                        </td>
-                        <td class="py-3.5 px-5">
-                            <span class="px-2.5 py-1 rounded-full text-xs font-bold ${isAdmin ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-700'}">
-                                ${isAdmin ? 'Admin' : 'Học viên'}
-                            </span>
-                        </td>
-                        <td class="py-3.5 px-5">
-                            <span class="px-2.5 py-1 rounded-full text-xs font-bold ${u.locked ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'}">
-                                ${u.locked ? 'Đã khóa' : 'Hoạt động'}
-                            </span>
-                        </td>
-                        <td class="py-3.5 px-5 text-right">
-                            ${isSelf ? '<span class="text-xs text-slate-400 italic">Tài khoản hiện tại</span>' : `
-                                <div class="inline-flex items-center gap-1.5">
-                                    <button onclick="adminToggleRole('${u.id}')" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition-all" title="Đổi vai trò">
-                                        ${isAdmin ? 'Hạ User' : 'Lên Admin'}
-                                    </button>
-                                    <button onclick="adminToggleLock('${u.id}')" class="px-2.5 py-1.5 rounded-lg ${u.locked ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700' : 'bg-amber-50 hover:bg-amber-100 text-amber-700'} text-xs font-semibold transition-all">
-                                        ${u.locked ? 'Mở khóa' : 'Khóa'}
-                                    </button>
-                                    <button onclick="adminDeleteUser('${u.id}')" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all" title="Xóa tài khoản">
-                                        <i class="fa-solid fa-trash text-xs"></i>
-                                    </button>
-                                </div>
-                            `}
-                        </td>
                     </tr>
-                `;
-            }).join('');
+                `).join('');
+            } else if (topicsTbody) {
+                topicsTbody.innerHTML = '';
+            }
 
-            // Render Topics Table
-            const topicsTbody = document.getElementById('admin-topics-tbody');
-            topicsTbody.innerHTML = appTopics.map(t => `
-                <tr class="hover:bg-slate-50/70 transition-colors">
-                    <td class="py-3.5 px-5">
-                        <div class="font-bold text-slate-800">${escapeHtml(t.title)}</div>
-                        <div class="text-[11px] font-mono text-slate-400">${escapeHtml(t.shareCode || '')}</div>
-                    </td>
-                    <td class="py-3.5 px-5 text-slate-600">${escapeHtml(t.ownerName || 'Ẩn danh')}</td>
-                    <td class="py-3.5 px-5 font-semibold text-brand-700">${(t.words || []).length} từ</td>
-                    <td class="py-3.5 px-5">
-                        <button onclick="adminToggleTopicPublic('${t.id}')" class="px-2.5 py-1 rounded-full text-xs font-bold transition-all ${t.isPublic ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
-                            ${t.isPublic ? '<i class="fa-solid fa-globe mr-1"></i>Công khai' : '<i class="fa-solid fa-lock mr-1"></i>Riêng tư'}
-                        </button>
-                    </td>
-                    <td class="py-3.5 px-5 text-right">
-                        <div class="inline-flex items-center gap-1.5">
-                            <button onclick="openTopicDetail('${t.id}')" class="px-2.5 py-1.5 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-semibold transition-all">
-                                Xem
-                            </button>
-                            <button onclick="confirmDeleteTopic('${t.id}')" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all" title="Xóa chủ đề">
-                                <i class="fa-solid fa-trash text-xs"></i>
-                            </button>
-                        </div>
-                    </td>
-                </tr>
-            `).join('');
+            // 3. Lịch sử ôn tập (Chỉ dành cho Admin)
+            if (isSuperAdmin) {
+                renderAdminHistory();
+            }
         }
 
+        window.openPermModal = function(userId) {
+            if (!isAdminUser()) {
+                showToast('Chỉ tài khoản Admin mới có quyền phân quyền cho tài khoản khác!', 'error');
+                return;
+            }
+            const u = appUsers.find(x => x.id === userId);
+            if (!u) return;
+            if (currentUser && u.id === currentUser.id) {
+                showToast('Không thể tự chỉnh quyền của tài khoản hiện tại.', 'info');
+                return;
+            }
+
+            const isTargetAdmin = u.role === 'admin';
+            const perms = getUserPerms(u);
+
+            document.getElementById('perm-modal-uid').value = u.id;
+            renderAvatarElement(document.getElementById('perm-modal-avatar'), u);
+            document.getElementById('perm-modal-name').textContent = u.displayName || u.username;
+            document.getElementById('perm-modal-username').textContent = '@' + (u.username || '');
+            document.getElementById('perm-modal-role-pill').textContent = getUserRoleSummaryText(u);
+
+            document.getElementById('perm-chk-admin').checked = isTargetAdmin;
+            document.getElementById('perm-chk-accounts').checked = isTargetAdmin || perms.accounts;
+            document.getElementById('perm-chk-moderation').checked = isTargetAdmin || perms.moderation;
+            document.getElementById('perm-chk-content').checked = isTargetAdmin || perms.content;
+
+            onPermModalAdminToggle();
+            document.getElementById('perm-modal').classList.remove('hidden');
+        };
+
+        window.onPermModalAdminToggle = function() {
+            const isTargetAdmin = document.getElementById('perm-chk-admin')?.checked;
+            const notice = document.getElementById('perm-modal-admin-notice');
+            const subBox = document.getElementById('perm-modal-subperms-box');
+            if (notice) notice.classList.toggle('hidden', !isTargetAdmin);
+            if (subBox) {
+                subBox.classList.toggle('opacity-50', Boolean(isTargetAdmin));
+                subBox.classList.toggle('pointer-events-none', Boolean(isTargetAdmin));
+            }
+            if (isTargetAdmin) {
+                document.getElementById('perm-chk-accounts').checked = true;
+                document.getElementById('perm-chk-moderation').checked = true;
+                document.getElementById('perm-chk-content').checked = true;
+            }
+        };
+
+        window.setAllModalPerms = function(val) {
+            if (!isAdminUser()) return;
+            document.getElementById('perm-chk-admin').checked = false;
+            document.getElementById('perm-chk-accounts').checked = Boolean(val);
+            document.getElementById('perm-chk-moderation').checked = Boolean(val);
+            document.getElementById('perm-chk-content').checked = Boolean(val);
+            onPermModalAdminToggle();
+        };
+
+        window.handleSaveUserPermissions = async function(e) {
+            e.preventDefault();
+            if (!isAdminUser()) {
+                showToast('Chỉ tài khoản Admin mới có quyền tăng hoặc thay đổi quyền hạn!', 'error');
+                return;
+            }
+            const uid = document.getElementById('perm-modal-uid').value.trim();
+            const u = appUsers.find(x => x.id === uid);
+            if (!u || (currentUser && u.id === currentUser.id)) return;
+
+            const makeAdmin = document.getElementById('perm-chk-admin').checked;
+            const newPerms = makeAdmin
+                ? { accounts: true, moderation: true, content: true }
+                : {
+                    accounts: document.getElementById('perm-chk-accounts').checked,
+                    moderation: document.getElementById('perm-chk-moderation').checked,
+                    content: document.getElementById('perm-chk-content').checked
+                };
+
+            const updatedUser = {
+                ...u,
+                role: makeAdmin ? 'admin' : 'user',
+                permissions: newPerms
+            };
+
+            await saveUserDoc(updatedUser);
+            closeModal('perm-modal');
+            renderAdminDashboard();
+            showToast(`Đã cập nhật quyền cho ${u.displayName}: ${getUserRoleSummaryText(updatedUser)}.`, 'success');
+        };
+
+        window.adminRevokeAllPermissions = function(userId) {
+            if (!isAdminUser()) {
+                showToast('Chỉ tài khoản Admin mới có quyền cắt chức!', 'error');
+                return;
+            }
+            const u = appUsers.find(x => x.id === userId);
+            if (!u || (currentUser && u.id === currentUser.id)) return;
+
+            openConfirmModal(
+                'Cắt chức tài khoản?',
+                `Thu hồi toàn bộ quyền hạn của "${u.displayName}" (${u.username}) và đưa về Học viên thường?`,
+                async () => {
+                    await saveUserDoc({
+                        ...u,
+                        role: 'user',
+                        permissions: { accounts: false, moderation: false, content: false }
+                    });
+                    renderAdminDashboard();
+                    showToast(`Đã cắt toàn bộ quyền hạn của ${u.displayName}.`, 'success');
+                }
+            );
+        };
+
         window.renderAdminHistory = function() {
+            if (!isAdminUser()) return;
             const tbody = document.getElementById('admin-history-tbody');
             const filterSelect = document.getElementById('admin-history-user-filter');
             if (!tbody || !filterSelect) return;
@@ -8796,6 +11076,10 @@
         };
 
         window.confirmClearReviewHistory = function() {
+            if (!isAdminUser()) {
+                showToast('Chỉ tài khoản Admin mới có quyền xóa lịch sử ôn tập!', 'error');
+                return;
+            }
             if (appReviewHistory.length === 0) {
                 showToast('Lịch sử ôn tập hiện đang trống.', 'info');
                 return;
@@ -8821,25 +11105,40 @@
         };
 
         window.adminToggleRole = async function(userId) {
+            if (!isAdminUser()) {
+                showToast('Chỉ tài khoản Admin mới có quyền thay đổi vai trò!', 'error');
+                return;
+            }
             const u = appUsers.find(x => x.id === userId);
-            if (!u) return;
+            if (!u || (currentUser && u.id === currentUser.id)) return;
             const newRole = u.role === 'admin' ? 'user' : 'admin';
-            await saveUserDoc({ ...u, role: newRole });
+            const newPerms = newRole === 'admin'
+                ? { accounts: true, moderation: true, content: true }
+                : { accounts: false, moderation: false, content: false };
+            await saveUserDoc({ ...u, role: newRole, permissions: newPerms });
             renderAdminDashboard();
             showToast(`Đã đổi vai trò của ${u.displayName} thành ${newRole === 'admin' ? 'Quản trị viên' : 'Học viên'}.`, 'success');
         };
 
         window.adminToggleLock = async function(userId) {
+            if (!isAdminUser()) {
+                showToast('Chỉ tài khoản Admin mới có quyền khóa/mở khóa tài khoản!', 'error');
+                return;
+            }
             const u = appUsers.find(x => x.id === userId);
-            if (!u) return;
+            if (!u || (currentUser && u.id === currentUser.id)) return;
             await saveUserDoc({ ...u, locked: !u.locked });
             renderAdminDashboard();
             showToast(u.locked ? `Đã mở khóa tài khoản ${u.displayName}.` : `Đã khóa tài khoản ${u.displayName}.`, 'info');
         };
 
         window.adminDeleteUser = function(userId) {
+            if (!isAdminUser()) {
+                showToast('Chỉ tài khoản Admin mới có quyền xóa tài khoản!', 'error');
+                return;
+            }
             const u = appUsers.find(x => x.id === userId);
-            if (!u) return;
+            if (!u || (currentUser && u.id === currentUser.id)) return;
             openConfirmModal(
                 'Xóa tài khoản?',
                 `Bạn có chắc chắn muốn xóa tài khoản "${u.displayName}" (${u.username}) khỏi hệ thống?`,
@@ -8852,6 +11151,10 @@
         };
 
         window.adminToggleTopicPublic = async function(topicId) {
+            if (!hasPerm('moderation')) {
+                showToast('Bạn không có quyền Kiểm duyệt chủ đề!', 'error');
+                return;
+            }
             const t = appTopics.find(x => x.id === topicId);
             if (!t) return;
             await saveTopicDoc({ ...t, isPublic: !t.isPublic });
@@ -8860,6 +11163,7 @@
         };
 
         window.toggleAdminUserPassword = function(userId, btnEl) {
+            if (!isAdminUser()) return;
             const spanEl = document.getElementById('admin-pwd-' + userId);
             if (!spanEl) return;
             const realPwd = spanEl.getAttribute('data-pwd') || '';
