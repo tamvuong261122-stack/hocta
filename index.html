@@ -53,7 +53,7 @@
 <body class="min-h-screen flex flex-col bg-slate-50 text-slate-800 antialiased">
 
     <!-- ==================== TOAST CONTAINER ==================== -->
-    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+    <div id="toast-container" class="fixed top-20 right-5 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
 
     <!-- ==================== LOADING OVERLAY ==================== -->
     <div id="loading-overlay" class="fixed inset-0 bg-white/90 backdrop-blur-sm z-50 flex flex-col items-center justify-center transition-opacity duration-300">
@@ -343,6 +343,9 @@
                             <button id="detail-clone-btn" onclick="cloneTopic(currentTopicId)" class="hidden px-3.5 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-sm font-semibold rounded-xl transition-all flex items-center gap-1.5">
                                 <i class="fa-solid fa-copy"></i> Lưu bản sao về máy
                             </button>
+                            <button type="button" onclick="scrollToTopicFeedback()" class="px-3.5 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-sm font-semibold rounded-xl transition-all flex items-center gap-1.5">
+                                <i class="fa-regular fa-comment-dots"></i> Góp ý
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -445,6 +448,9 @@
                     </div>
                     <div id="detail-words-list" class="divide-y divide-slate-100"></div>
                 </div>
+
+                <!-- Topic Feedback Section -->
+                <div id="topic-feedback-section" class="mt-6"></div>
             </section>
 
             <!-- ========== VIEW 4: FLASHCARD STUDY MODE ========== -->
@@ -865,19 +871,19 @@
                                 <span class="w-px h-4 bg-slate-300 mx-1"></span>
 
                                 <!-- Tab Home -->
-                                <button type="button" id="re-rtab-home" onclick="switchRuleRibbonTab('home')" class="re-ribbon-tab is-active">
+                                <button type="button" id="re-rtab-home" onmousedown="event.preventDefault();" onclick="switchRuleRibbonTab('home')" class="re-ribbon-tab is-active">
                                     <i class="fa-solid fa-font text-[11px]"></i>
                                     <span>Home</span>
                                 </button>
 
                                 <!-- Tab Insert -->
-                                <button type="button" id="re-rtab-insert" onclick="switchRuleRibbonTab('insert')" class="re-ribbon-tab">
+                                <button type="button" id="re-rtab-insert" onmousedown="event.preventDefault();" onclick="switchRuleRibbonTab('insert')" class="re-ribbon-tab">
                                     <i class="fa-solid fa-square-plus text-[11px]"></i>
                                     <span>Insert</span>
                                 </button>
 
                                 <!-- Contextual Tab Bảng (Sáng xanh khi chuột đang trong bảng) -->
-                                <button type="button" id="re-rtab-table" onclick="switchRuleRibbonTab('table')" class="re-ribbon-tab">
+                                <button type="button" id="re-rtab-table" onmousedown="event.preventDefault();" onclick="switchRuleRibbonTab('table')" class="re-ribbon-tab">
                                     <i class="fa-solid fa-table-cells text-[11px]"></i>
                                     <span>Bảng</span>
                                     <span id="re-rtab-table-dot" class="hidden w-1.5 h-1.5 rounded-full bg-brand-600 animate-pulse"></span>
@@ -885,10 +891,10 @@
                             </div>
 
                             <div class="flex items-center gap-2">
-                                <span id="re-table-active-hint" class="hidden text-[11px] font-semibold text-brand-700 bg-brand-50 border border-brand-200/80 px-2.5 py-0.5 rounded-full cursor-pointer hover:bg-brand-100 transition-colors" onclick="switchRuleRibbonTab('table')" title="Nhấn để mở tab công cụ Bảng">
+                                <span id="re-table-active-hint" class="hidden text-[11px] font-semibold text-brand-700 bg-brand-50 border border-brand-200/80 px-2.5 py-0.5 rounded-full cursor-pointer hover:bg-brand-100 transition-colors" onmousedown="event.preventDefault();" onclick="switchRuleRibbonTab('table')" title="Nhấn để mở tab công cụ Bảng">
                                     <i class="fa-solid fa-table-cells mr-1"></i>Đang chọn bảng · Mở chỉnh bảng
                                 </span>
-                                <button type="button" id="re-ribbon-collapse-btn" onclick="toggleRuleRibbonCollapse()" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-colors flex items-center gap-1" title="Thu gọn / Mở rộng thanh công cụ">
+                                <button type="button" id="re-ribbon-collapse-btn" onmousedown="event.preventDefault();" onclick="toggleRuleRibbonCollapse()" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-colors flex items-center gap-1" title="Thu gọn / Mở rộng thanh công cụ">
                                     <i class="fa-solid fa-chevron-up text-[10px]"></i>
                                     <span class="hidden sm:inline">Thu gọn</span>
                                 </button>
@@ -902,7 +908,7 @@
                                 <!-- Nhóm 1: Phông chữ & Cỡ chữ -->
                                 <div class="re-ribbon-group">
                                     <div class="re-ribbon-controls">
-                                        <select onchange="execRuleCmd('formatBlock', this.value); this.selectedIndex=0;" class="px-2 py-1 rounded-lg border border-slate-200 text-xs font-semibold bg-white" title="Kiểu đoạn văn">
+                                        <select onmousedown="saveCurrentEditorSelection()" onchange="execRuleCmd('formatBlock', this.value); this.selectedIndex=0;" class="px-2 py-1 rounded-lg border border-slate-200 text-xs font-semibold bg-white" title="Kiểu đoạn văn">
                                             <option value="">Kiểu chữ</option>
                                             <option value="H3">Tiêu đề mục (H3)</option>
                                             <option value="H4">Tiêu đề phụ (H4)</option>
@@ -910,14 +916,14 @@
                                             <option value="BLOCKQUOTE">Trích dẫn</option>
                                         </select>
 
-                                        <select onchange="applyRuleFontFamily(this.value); this.selectedIndex=0;" class="px-2 py-1 rounded-lg border border-slate-200 text-xs font-semibold bg-white" title="Phông chữ">
+                                        <select onmousedown="saveCurrentEditorSelection()" onchange="applyRuleFontFamily(this.value); this.selectedIndex=0;" class="px-2 py-1 rounded-lg border border-slate-200 text-xs font-semibold bg-white" title="Phông chữ">
                                             <option value="">Phông chữ</option>
                                             <option value="'Inter', sans-serif">Inter (Mặc định)</option>
                                             <option value="ui-monospace, SFMono-Regular, Menlo, monospace">Mono (IPA / Công thức)</option>
                                             <option value="Georgia, 'Times New Roman', serif">Serif (Cổ điển)</option>
                                         </select>
 
-                                        <select onchange="applyRuleFontSizePx(this.value); this.selectedIndex=0;" class="px-2 py-1 rounded-lg border border-slate-200 text-xs font-semibold bg-white" title="Cỡ chữ (px)">
+                                        <select onmousedown="saveCurrentEditorSelection()" onchange="applyRuleFontSizePx(this.value); this.selectedIndex=0;" class="px-2 py-1 rounded-lg border border-slate-200 text-xs font-semibold bg-white" title="Cỡ chữ (px)">
                                             <option value="">Cỡ chữ</option>
                                             <option value="12px">12px</option>
                                             <option value="13px">13px</option>
@@ -1004,7 +1010,7 @@
                                         <button type="button" onmousedown="event.preventDefault(); execRuleCmd('justifyRight')" class="editor-tool-btn" title="Căn phải"><i class="fa-solid fa-align-right"></i></button>
                                         <button type="button" onmousedown="event.preventDefault(); execRuleCmd('justifyFull')" class="editor-tool-btn" title="Căn đều 2 bên"><i class="fa-solid fa-align-justify"></i></button>
 
-                                        <select onchange="applyRuleLineHeight(this.value); this.selectedIndex=0;" class="px-2 py-1 rounded-lg border border-slate-200 text-xs font-semibold bg-white ml-0.5" title="Giãn dòng">
+                                        <select onmousedown="saveCurrentEditorSelection()" onchange="applyRuleLineHeight(this.value); this.selectedIndex=0;" class="px-2 py-1 rounded-lg border border-slate-200 text-xs font-semibold bg-white ml-0.5" title="Giãn dòng">
                                             <option value="">Giãn dòng</option>
                                             <option value="1.35">1.35 (Khít)</option>
                                             <option value="1.6">1.6 (Vừa)</option>
@@ -1728,6 +1734,10 @@
                     <button id="admin-tab-history" onclick="switchAdminTab('history')" class="px-4 py-2 rounded-xl text-sm font-semibold transition-all bg-white text-slate-600 border border-slate-200 hover:bg-slate-50">
                         <i class="fa-solid fa-clock-rotate-left mr-1.5"></i> Lịch sử ôn tập
                     </button>
+                    <button id="admin-tab-feedbacks" onclick="switchAdminTab('feedbacks')" class="px-4 py-2 rounded-xl text-sm font-semibold transition-all bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 inline-flex items-center gap-1.5">
+                        <i class="fa-regular fa-comments"></i> Góp ý & Báo lỗi
+                        <span id="admin-fb-pending-badge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white">0</span>
+                    </button>
                 </div>
 
                 <!-- Admin Users Table -->
@@ -1804,8 +1814,558 @@
                         </table>
                     </div>
                 </div>
+
+                <!-- Admin Feedbacks Panel (Góp ý Chủ đề + Hộp thư Chat Quy tắc) -->
+                <div id="admin-panel-feedbacks" class="hidden space-y-4">
+                    <!-- Sub-tabs switcher -->
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="inline-flex p-1 rounded-2xl bg-slate-100 border border-slate-200/80">
+                            <button type="button" id="admin-fb-subtab-topic" onclick="switchAdminFeedbackSubtab('topic')"
+                                class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all inline-flex items-center gap-1.5 bg-white text-brand-700 shadow-xs">
+                                <i class="fa-solid fa-folder-open text-xs"></i>
+                                <span>Góp ý Chủ đề</span>
+                                <span id="admin-fb-topic-badge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white">0</span>
+                            </button>
+                            <button type="button" id="admin-fb-subtab-rulechat" onclick="switchAdminFeedbackSubtab('rulechat')"
+                                class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all inline-flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+                                <i class="fa-brands fa-facebook-messenger text-xs"></i>
+                                <span>Hộp thư Hỗ trợ</span>
+                                <span id="admin-fb-rulechat-badge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white">0</span>
+                            </button>
+                            <button type="button" id="admin-fb-subtab-autoreply" onclick="switchAdminFeedbackSubtab('autoreply')"
+                                class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all inline-flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+                                <i class="fa-solid fa-robot text-xs"></i>
+                                <span>Tin nhắn tự động</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Sub-panel 1: Góp ý Chủ đề (VIP Dashboard) -->
+                    <div id="admin-fb-pane-topic" class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+                        <div id="admin-fb-stats-bar" class="px-4 sm:px-6 pt-4 pb-3 border-b border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50/40"></div>
+                        <div class="p-4 sm:px-6 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-50/60">
+                            <div>
+                                <h3 class="text-sm font-bold text-slate-800">Góp ý & Đánh giá Chủ đề từ vựng</h3>
+                                <p class="text-xs text-slate-500">Phản hồi nhanh, ghim đánh giá nổi bật, xem từ vựng được báo lỗi và đánh dấu đã xử lý.</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <div class="relative flex-1 sm:w-56">
+                                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                                    <input id="admin-fb-search" type="text" oninput="renderAdminFeedbacks()" placeholder="Tìm nội dung, chủ đề, từ vựng..."
+                                        class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs outline-none focus:border-brand-500">
+                                </div>
+                                <select id="admin-fb-cat-filter" onchange="renderAdminFeedbacks()" class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:border-brand-500">
+                                    <option value="all">Mọi số sao</option>
+                                    <option value="5">★★★★★ (5 sao)</option>
+                                    <option value="4">★★★★ (4 sao)</option>
+                                    <option value="3">★★★ (3 sao)</option>
+                                    <option value="2">★★ (2 sao)</option>
+                                    <option value="1">★ (1 sao)</option>
+                                </select>
+                                <select id="admin-fb-status-filter" onchange="renderAdminFeedbacks()" class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:border-brand-500">
+                                    <option value="all">Mọi trạng thái</option>
+                                    <option value="open">Chờ xử lý</option>
+                                    <option value="resolved">Đã xử lý</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div id="admin-feedbacks-list" class="p-4 sm:p-5 space-y-3.5 bg-slate-50/30"></div>
+                    </div>
+
+                    <!-- Sub-panel 2: Tin nhắn góp ý Quy tắc (Giao diện hộp thoại 2 cột cho Admin & Nội dung) -->
+                    <div id="admin-fb-pane-rulechat" class="hidden bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+                        <div class="grid grid-cols-1 lg:grid-cols-12 min-h-[540px]">
+                            <!-- Cột trái: Danh sách học viên đã nhắn -->
+                            <div class="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-slate-200/80 flex flex-col bg-slate-50/40">
+                                <div class="p-4 border-b border-slate-100 space-y-2.5">
+                                    <div class="flex items-center justify-between">
+                                        <h3 class="text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
+                                            <i class="fa-solid fa-inbox text-brand-600"></i> Hộp thư Hỗ trợ
+                                        </h3>
+                                        <span class="text-[11px] font-semibold text-slate-400">Admin & Nội dung</span>
+                                    </div>
+                                    <div class="relative">
+                                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                                        <input id="admin-rc-search" type="text" oninput="renderAdminRuleChatPanel()" placeholder="Tìm học viên, mã chủ đề, nội dung..."
+                                            class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs outline-none focus:border-brand-500">
+                                    </div>
+                                    <div id="admin-rc-filter-pills" class="flex items-center gap-1 overflow-x-auto no-scrollbar pt-0.5">
+                                        <button type="button" data-arcf="all" onclick="setAdminRuleChatFilter('all')" class="arc-filter-pill px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#0084ff] text-white whitespace-nowrap">Tất cả</button>
+                                        <button type="button" data-arcf="unread" onclick="setAdminRuleChatFilter('unread')" class="arc-filter-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white border border-slate-200 text-slate-600 whitespace-nowrap">Chưa đọc</button>
+                                        <button type="button" data-arcf="abuse" onclick="setAdminRuleChatFilter('abuse')" class="arc-filter-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white border border-slate-200 text-slate-600 whitespace-nowrap">Vi phạm</button>
+                                        <button type="button" data-arcf="open" onclick="setAdminRuleChatFilter('open')" class="arc-filter-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white border border-slate-200 text-slate-600 whitespace-nowrap">Chưa xong</button>
+                                        <button type="button" data-arcf="resolved" onclick="setAdminRuleChatFilter('resolved')" class="arc-filter-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white border border-slate-200 text-slate-600 whitespace-nowrap">Đã xong</button>
+                                    </div>
+                                </div>
+                                <div id="admin-rc-threads-list" class="divide-y divide-slate-100 overflow-y-auto max-h-[470px] flex-1"></div>
+                            </div>
+
+                            <!-- Cột phải: Khung nhắn tin trực tiếp -->
+                            <div class="lg:col-span-8 flex flex-col bg-white">
+                                <div id="admin-rc-chat-header" class="px-5 py-3.5 border-b border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-3">
+                                    <div class="text-xs text-slate-400 font-medium">Chọn một học viên bên trái để xem và trả lời tin nhắn.</div>
+                                </div>
+                                <!-- Thanh tin nhắn đang ghim -->
+                                <div id="admin-rc-pinned-bar" class="hidden px-4 py-2 bg-blue-50/80 border-b border-blue-200/70 flex items-center justify-between gap-2 text-xs"></div>
+                                <!-- Ghi chú nội bộ (chỉ Admin/Staff thấy) -->
+                                <div id="admin-rc-staff-note-bar" class="hidden px-4 py-2.5 bg-amber-50/75 border-b border-amber-200/80 flex items-center gap-2">
+                                    <i class="fa-solid fa-note-sticky text-amber-500 text-xs shrink-0"></i>
+                                    <input id="admin-rc-staff-note-input" type="text" maxlength="300" placeholder="Ghi chú nội bộ về hội thoại này (học viên không thấy)..."
+                                        onkeydown="if(event.key==='Enter'){event.preventDefault(); saveActiveThreadStaffNote();}"
+                                        class="flex-1 bg-white px-3 py-1.5 rounded-xl border border-amber-200 text-xs outline-none focus:border-amber-500">
+                                    <button type="button" onclick="saveActiveThreadStaffNote()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shrink-0">Lưu</button>
+                                </div>
+                                <div id="admin-rc-messages"
+                                    ondragover="handleRuleChatDragOver(event, 'admin')"
+                                    ondragleave="handleRuleChatDragLeave(event, 'admin')"
+                                    ondrop="handleRuleChatDrop(event, 'admin')"
+                                    class="flex-1 p-5 space-y-3 overflow-y-auto max-h-[410px] min-h-[320px] bg-slate-50/30 transition-colors"></div>
+                                <div id="admin-rc-composer-wrap" class="hidden border-t border-slate-100 bg-white">
+                                    <!-- Admin Quick Replies Strip -->
+                                    <div id="admin-rc-quick-replies" class="px-3.5 pt-2.5 pb-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar"></div>
+                                    <!-- Edit Message Preview -->
+                                    <div id="admin-rc-edit-preview" class="hidden mx-3.5 mt-1.5 px-3 py-2 rounded-xl bg-amber-50/85 border-l-3 border-amber-500 flex items-center justify-between gap-2 text-xs">
+                                        <div class="min-w-0">
+                                            <div class="font-bold text-amber-700 text-[10px]"><i class="fa-solid fa-pen mr-1"></i>Đang chỉnh sửa tin nhắn</div>
+                                            <div id="admin-rc-edit-text" class="text-slate-600 truncate"></div>
+                                        </div>
+                                        <button type="button" onclick="cancelEditRuleChatMessage('admin')" class="text-slate-400 hover:text-rose-500 p-1"><i class="fa-solid fa-xmark"></i></button>
+                                    </div>
+                                    <!-- Reply Quote Preview -->
+                                    <div id="admin-rc-reply-preview" class="hidden mx-3.5 mt-1.5 px-3 py-2 rounded-xl bg-brand-50/80 border-l-3 border-brand-500 flex items-center justify-between gap-2 text-xs">
+                                        <div class="min-w-0">
+                                            <div class="font-bold text-brand-700 text-[10px]">Đang trả lời <span id="admin-rc-reply-to-name"></span></div>
+                                            <div id="admin-rc-reply-to-text" class="text-slate-600 truncate"></div>
+                                        </div>
+                                        <button type="button" onclick="clearRuleChatReplyTo('admin')" class="text-slate-400 hover:text-rose-500 p-1"><i class="fa-solid fa-xmark"></i></button>
+                                    </div>
+                                    <!-- Image Attachment Preview -->
+                                    <div id="admin-rc-img-preview" class="hidden mx-3.5 mt-1.5 flex items-center gap-2">
+                                        <div class="relative inline-block">
+                                            <img id="admin-rc-img-thumb" src="" alt="Preview" class="h-16 w-auto rounded-xl border border-slate-200 object-cover">
+                                            <button type="button" onclick="clearRuleChatImage('admin')" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-500 text-white text-[10px] flex items-center justify-center shadow-sm"><i class="fa-solid fa-xmark"></i></button>
+                                        </div>
+                                    </div>
+                                    <div class="px-3.5 pt-1.5 flex items-center justify-between gap-2">
+                                        <span class="text-[11px] text-slate-400">Hỗ trợ chọn nhiều ảnh, kéo-thả hoặc Ctrl+V</span>
+                                        <button type="button" onclick="toggleRuleChatAutoSendImage()" class="rc-autoimg-toggle rc-autoimg-btn is-on" title="Bật/tắt tự động gửi ngay khi chọn, dán hoặc thả ảnh">
+                                            <i class="fa-solid fa-bolt text-[10px]"></i>
+                                            <span class="rc-autoimg-label">Tự gửi ảnh: Bật</span>
+                                        </button>
+                                    </div>
+                                    <form id="admin-rc-reply-form" onsubmit="handleAdminRuleChatSend(event)" class="p-3 pt-2 flex items-end gap-2">
+                                        <button type="button" onclick="triggerRuleChatImageUpload('admin')" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-blue-50 text-[#0084ff] flex items-center justify-center shrink-0 transition-colors" title="Chọn hình ảnh (tự gửi ngay nếu đang bật Tự gửi ảnh)">
+                                            <i class="fa-regular fa-image text-sm"></i>
+                                        </button>
+                                        <textarea id="admin-rc-reply-input" rows="1" maxlength="1000"
+                                            oninput="onRuleChatPopupInput(this); emitRuleChatTyping('admin')"
+                                            onpaste="handleRuleChatPaste(event, 'admin')"
+                                            onkeydown="handleRuleChatTextareaKeydown(event, 'admin')"
+                                            placeholder="Nhắn phản hồi dưới tên CSKH (Enter gửi · Ctrl+V hoặc kéo-thả ảnh)..."
+                                            class="flex-1 px-4 py-2 rounded-full border border-slate-200 bg-[#f0f2f5] focus:bg-white focus:border-[#0084ff] outline-none text-sm resize-none max-h-28"></textarea>
+                                        <button type="submit" class="w-9 h-9 rounded-full bg-[#0084ff] hover:bg-[#0073e6] text-white shadow-sm flex items-center justify-center shrink-0 transition-all active:scale-95" title="Gửi tin nhắn">
+                                            <i class="fa-solid fa-paper-plane text-sm"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Sub-panel 3: Soạn Gợi ý câu hỏi, Kịch bản giao tiếp & Ảnh tự động (Admin & Nội dung) -->
+                    <div id="admin-fb-pane-autoreply" class="hidden space-y-5">
+                        <!-- Hidden file inputs for auto-reply images -->
+                        <input type="file" id="ar-greeting-img-input" accept="image/*" class="hidden" onchange="handleAutoReplyImageUpload(event, 'greeting')">
+                        <input type="file" id="ar-reply-img-input" accept="image/*" class="hidden" onchange="handleAutoReplyImageUpload(event, 'reply')">
+                        <input type="file" id="ar-flow-img-input" accept="image/*" class="hidden" onchange="handleAutoReplyFlowImageChange(event)">
+
+                        <!-- Top Banner & Master Toggle -->
+                        <div class="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div class="flex items-start gap-3.5">
+                                <div class="w-11 h-11 rounded-2xl bg-blue-50 text-[#0084ff] border border-blue-200/80 flex items-center justify-center text-lg shrink-0">
+                                    <i class="fa-solid fa-headset"></i>
+                                </div>
+                                <div>
+                                    <h3 class="text-base font-extrabold text-slate-900">Gợi ý câu hỏi CSKH & Tin nhắn tự động</h3>
+                                    <p class="text-xs text-slate-500 mt-0.5">Soạn danh sách câu hỏi gợi ý, chuỗi câu giao tiếp nối tiếp, từ khóa kích hoạt và ảnh gửi tự động cho CSKH.</p>
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                                <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200/80 cursor-pointer">
+                                    <input type="checkbox" id="ar-enabled-toggle" onchange="onAutoReplyFieldChange()" class="w-4 h-4 accent-[#0084ff] cursor-pointer">
+                                    <span class="text-xs font-bold text-slate-700">Bật CSKH tự động</span>
+                                </label>
+                                <button type="button" onclick="resetAutoReplyConfigToDefault()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors">
+                                    <i class="fa-solid fa-rotate-left mr-1"></i> Mặc định
+                                </button>
+                                <button type="button" onclick="saveAutoReplyConfigFromEditor()" class="px-4 py-2 rounded-xl bg-[#0084ff] hover:bg-[#0073e6] text-white text-xs font-bold shadow-sm transition-all flex items-center gap-1.5">
+                                    <i class="fa-solid fa-floppy-disk"></i> Lưu cấu hình
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                            <!-- Cột trái: Lời chào + Phản hồi chung + Mẫu trả lời nhanh -->
+                            <div class="lg:col-span-5 space-y-5">
+                                <!-- Card 1: Lời chào mở đầu & Ảnh chào -->
+                                <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-3.5">
+                                    <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                                        <i class="fa-solid fa-hand-sparkles text-[#0084ff]"></i> Lời chào khi mở khung CSKH
+                                    </h4>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Tên hiển thị</label>
+                                            <input id="ar-bot-title" type="text" maxlength="60" oninput="onAutoReplyFieldChange()" placeholder="CSKH"
+                                                class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold outline-none focus:border-[#0084ff]">
+                                        </div>
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Dòng trạng thái</label>
+                                            <input id="ar-bot-status" type="text" maxlength="50" oninput="onAutoReplyFieldChange()" placeholder="CSKH đang hoạt động"
+                                                class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold outline-none focus:border-[#0084ff]">
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div class="flex items-center justify-between mb-1">
+                                            <label class="text-[11px] font-bold text-slate-500 uppercase">Nội dung lời chào</label>
+                                            <button type="button" onclick="insertNameTokenInGreeting()" class="px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 text-[#0084ff] text-[10px] font-bold">
+                                                + Chèn {name}
+                                            </button>
+                                        </div>
+                                        <textarea id="ar-greeting-text" rows="2" maxlength="400" oninput="onAutoReplyFieldChange()"
+                                            onpaste="handleAutoReplyImagePaste(event, 'greeting')"
+                                            placeholder="Xin chào {name}! 👋 CSKH có thể giúp gì cho bạn hôm nay?"
+                                            class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm outline-none focus:border-[#0084ff] resize-none"></textarea>
+                                    </div>
+                                    <div class="pt-2 border-t border-slate-100 space-y-2">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <label class="text-[11px] font-bold text-slate-500 uppercase">Ảnh tự động kèm lời chào</label>
+                                            <button type="button" onclick="triggerAutoReplyImageUpload('greeting')" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#0084ff] text-[11px] font-bold inline-flex items-center gap-1">
+                                                <i class="fa-regular fa-image"></i> Chọn ảnh
+                                            </button>
+                                        </div>
+                                        <div id="ar-greeting-img-preview"></div>
+                                    </div>
+                                </div>
+
+                                <!-- Card 2: Tự phản hồi chung khi học viên nhắn tự do -->
+                                <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-3">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                                            <i class="fa-solid fa-reply-all text-[#0084ff]"></i> Phản hồi chung (nhắn tự do)
+                                        </h4>
+                                        <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50/70 border border-blue-200/70 cursor-pointer shrink-0">
+                                            <input type="checkbox" id="ar-autoreply-onmsg-toggle" onchange="onAutoReplyFieldChange()" class="accent-[#0084ff]">
+                                            <span class="text-[11px] font-bold text-[#0084ff]">Bật</span>
+                                        </label>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Tần suất tự gửi</label>
+                                        <select id="ar-autoreply-cooldown" onchange="onAutoReplyFieldChange()" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:border-[#0084ff]">
+                                            <option value="day">1 lần / ngày</option>
+                                            <option value="30m">Mỗi phiên mới (sau 30 phút)</option>
+                                            <option value="always">Luôn gửi sau mỗi tin nhắn</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <textarea id="ar-reply-text" rows="2" maxlength="500" oninput="onAutoReplyFieldChange()"
+                                            onpaste="handleAutoReplyImagePaste(event, 'reply')"
+                                            placeholder="Cảm ơn {name} đã nhắn cho CSKH! Tụi mình sẽ phản hồi ngay nhé 🙏"
+                                            class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-[#0084ff] resize-none"></textarea>
+                                    </div>
+                                    <div class="pt-1 space-y-2">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="text-[11px] font-bold text-slate-500 uppercase">Ảnh tự gửi kèm</span>
+                                            <button type="button" onclick="triggerAutoReplyImageUpload('reply')" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#0084ff] text-[11px] font-bold inline-flex items-center gap-1">
+                                                <i class="fa-regular fa-image"></i> Chọn ảnh
+                                            </button>
+                                        </div>
+                                        <div id="ar-reply-img-preview"></div>
+                                    </div>
+                                </div>
+
+                                <!-- Card 3: Mẫu trả lời nhanh cho Admin/Nội dung trong Hộp thư -->
+                                <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-3">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                                            <i class="fa-solid fa-bolt text-amber-500"></i> Mẫu trả lời nhanh (Hộp thư)
+                                        </h4>
+                                        <button type="button" onclick="addAutoReplyQuickTemplate()" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 text-[11px] font-bold">
+                                            + Thêm mẫu
+                                        </button>
+                                    </div>
+                                    <div id="ar-quick-replies-list" class="space-y-2"></div>
+                                </div>
+                            </div>
+
+                            <!-- Cột phải: Gợi ý câu hỏi CSKH & Kịch bản câu giao tiếp + Ảnh tự động -->
+                            <div class="lg:col-span-7 bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm space-y-4">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                                            <i class="fa-solid fa-comments text-[#0084ff]"></i> Gợi ý câu hỏi CSKH & Kịch bản giao tiếp (<span id="ar-flows-count">0</span>)
+                                        </h4>
+                                        <p class="text-[11px] text-slate-400 mt-0.5">Khi học viên bấm gợi ý (hoặc gõ trúng <b>từ khóa</b>), CSKH sẽ tự động gửi lần lượt các câu giao tiếp & ảnh bạn soạn. Dùng dòng <code>---</code> để tách thành nhiều bong bóng nhắn nối tiếp như người thật!</p>
+                                    </div>
+                                    <button type="button" onclick="addAutoReplyFlowDraft()" class="px-3.5 py-2 rounded-xl bg-[#0084ff] hover:bg-[#0073e6] text-white text-xs font-bold shadow-xs transition-colors shrink-0">
+                                        <i class="fa-solid fa-plus mr-1"></i> Thêm gợi ý câu hỏi
+                                    </button>
+                                </div>
+                                <div id="ar-flows-editor-list" class="space-y-3.5"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </section>
         </main>
+    </div>
+
+    <!-- ==================== FLOATING CSKH CHAT BUBBLE (CHỈ DÀNH CHO HỌC VIÊN - LUÔN PHÓNG TO) ==================== -->
+    <div id="rule-chat-widget" class="hidden fixed bottom-4 sm:bottom-5 right-4 sm:right-6 z-40 flex flex-col items-end gap-3 pointer-events-none">
+        <!-- Hidden file input shared for chat image uploads -->
+        <input type="file" id="rc-image-file-input" accept="image/*" multiple class="hidden" onchange="handleRuleChatImageChange(event)">
+
+        <!-- Clean CSKH Popup Window (Always Expanded) -->
+        <div id="rule-chat-popup"
+            ondragover="handleRuleChatDragOver(event, 'popup')"
+            ondragleave="handleRuleChatDragLeave(event, 'popup')"
+            ondrop="handleRuleChatDrop(event, 'popup')"
+            class="hidden is-expanded relative pointer-events-auto msg-popup w-[calc(100vw-1.5rem)] sm:w-[432px] h-[600px] max-h-[calc(100vh-5.8rem)] bg-white rounded-[22px] border border-slate-200/90 flex flex-col overflow-hidden">
+
+            <!-- Drag & Drop Overlay -->
+            <div id="rc-drop-overlay" class="hidden absolute inset-0 z-30 bg-blue-600/90 backdrop-blur-xs text-white flex flex-col items-center justify-center gap-2 pointer-events-none">
+                <i class="fa-solid fa-cloud-arrow-up text-4xl animate-bounce"></i>
+                <div class="text-sm font-extrabold">Thả ảnh vào đây để đính kèm</div>
+            </div>
+
+            <!-- Clean CSKH Header -->
+            <div class="msg-header px-4 py-3 bg-white border-b border-slate-200/85 flex items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="relative w-10 h-10 rounded-full msg-avatar-grad text-white flex items-center justify-center shrink-0 shadow-xs">
+                        <i class="fa-solid fa-headset text-base"></i>
+                        <span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white"></span>
+                    </div>
+                    <div class="min-w-0 leading-tight">
+                        <div class="flex items-center gap-1.5">
+                            <span id="rc-header-title" class="text-[15px] font-extrabold text-slate-900 truncate">CSKH</span>
+                            <span class="px-1.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold shrink-0">Trực tuyến</span>
+                        </div>
+                        <div id="rc-header-sub" class="text-[11.5px] font-medium text-slate-500 truncate mt-0.5">Hỗ trợ học viên VocaFlow</div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-0.5 shrink-0">
+                    <button type="button" id="rc-search-toggle-btn" onclick="toggleRuleChatMsgSearch()" class="msg-hdr-btn" title="Tìm tin nhắn">
+                        <i class="fa-solid fa-magnifying-glass text-sm"></i>
+                    </button>
+                    <button type="button" onclick="toggleRuleChatWidget(false)" class="msg-hdr-btn" title="Đóng khung chat">
+                        <i class="fa-solid fa-xmark text-base"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Theme Color Picker Drawer -->
+            <div id="rc-theme-drawer" class="hidden px-4 py-2.5 bg-[#f8f9fb] border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0">
+                <span class="text-xs font-bold text-slate-500">Màu khung chat:</span>
+                <div class="flex items-center gap-2.5">
+                    <div id="rc-theme-dots" class="flex items-center gap-2"></div>
+                    <button type="button" onclick="toggleRuleChatThemeDrawer(false)" class="text-slate-400 hover:text-slate-600 p-0.5" title="Đóng"><i class="fa-solid fa-xmark text-xs"></i></button>
+                </div>
+            </div>
+
+            <!-- In-Chat Search Bar (Collapsible) -->
+            <div id="rc-msg-search-bar" class="hidden px-4 py-2 bg-[#f0f2f5] border-b border-slate-200/80 flex items-center gap-2 shrink-0">
+                <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs"></i>
+                <input id="rc-msg-search-input" type="text" oninput="onRuleChatMsgSearchInput(this.value)" placeholder="Tìm trong cuộc trò chuyện..."
+                    class="flex-1 bg-transparent text-xs font-medium text-slate-800 outline-none">
+                <span id="rc-msg-search-count" class="text-[11px] font-bold text-[#0084ff]"></span>
+                <button type="button" onclick="toggleRuleChatMsgSearch(false)" class="text-slate-400 hover:text-slate-600 p-0.5"><i class="fa-solid fa-xmark text-xs"></i></button>
+            </div>
+
+            <!-- Pinned Message Bar -->
+            <div id="rc-pinned-bar" class="hidden px-4 py-2 bg-blue-50/90 border-b border-blue-200/70 flex items-center justify-between gap-2 text-xs shrink-0"></div>
+
+            <!-- Compact Status Strip (Only shown when processing or resolved) -->
+            <div id="rc-ticket-status-bar" class="hidden px-4 py-2 bg-slate-50 border-b border-slate-200/70 flex items-center justify-between gap-2 shrink-0"></div>
+
+            <!-- Optional Slide-Down Rule / Topic Tag Bar -->
+            <div id="rc-context-bar" class="hidden px-4 py-3 bg-[#f8f9fb] border-b border-slate-200/80 space-y-2.5 shrink-0">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-slate-600">Đính kèm bài Quy tắc / Chủ đề</span>
+                    <button type="button" onclick="toggleRuleChatContextEditor(false)" class="text-slate-400 hover:text-slate-600 text-xs"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <div id="rc-cat-pills" class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" data-rccat="bug" onclick="setRuleChatCategory('bug')" class="rc-cat-pill px-3 py-1 rounded-full text-xs font-bold border transition-all">Lỗi Quy tắc</button>
+                    <button type="button" data-rccat="abuse" onclick="setRuleChatCategory('abuse')" class="rc-cat-pill px-3 py-1 rounded-full text-xs font-bold border transition-all">Báo vi phạm</button>
+                    <button type="button" data-rccat="suggestion" onclick="setRuleChatCategory('suggestion')" class="rc-cat-pill px-3 py-1 rounded-full text-xs font-bold border transition-all">Góp ý</button>
+                    <button type="button" data-rccat="question" onclick="setRuleChatCategory('question')" class="rc-cat-pill px-3 py-1 rounded-full text-xs font-bold border transition-all">Thắc mắc</button>
+                </div>
+                <div id="rc-rule-select-row" class="flex items-center gap-2">
+                    <i class="fa-solid fa-book-bookmark text-[#0084ff] text-xs shrink-0"></i>
+                    <select id="rc-rule-select" onchange="onRuleChatSelectRule(this.value)"
+                        class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:border-[#0084ff] truncate">
+                    </select>
+                </div>
+                <div id="rc-topic-select-row" class="hidden flex items-center gap-2">
+                    <i class="fa-solid fa-flag text-rose-500 text-xs shrink-0"></i>
+                    <select id="rc-topic-select" onchange="onRuleChatSelectTopic(this.value)"
+                        class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-rose-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:border-rose-500 truncate">
+                    </select>
+                </div>
+            </div>
+
+            <!-- Main Chat Area Wrapper (Holds Messages + Optional Q&A Sheet Overlay) -->
+            <div class="relative flex-1 min-h-0 flex flex-col">
+                <!-- Messages Body (Soft tinted canvas for crisp contrast) -->
+                <div id="rc-body" onclick="toggleRuleChatPlusMenu(false)" class="msg-body flex-1 overflow-y-auto px-4 pt-5 pb-4 space-y-3"></div>
+
+                <!-- Clean Full-Body Q&A / Menu Sheet Overlay (Never squishes messages!) -->
+                <div id="rc-suggestions-drawer" class="hidden absolute inset-0 z-20 bg-[#f4f6f9] overflow-y-auto px-4 py-3.5 space-y-3 animate-fade-in"></div>
+            </div>
+
+            <!-- Collapsible Emoji + Sticker Picker -->
+            <div id="rc-emoji-drawer" class="hidden border-t border-slate-200/80 bg-white px-3.5 py-2.5 shrink-0">
+                <div class="flex items-center justify-between mb-1.5">
+                    <div class="inline-flex p-0.5 rounded-lg bg-slate-100 text-xs font-bold">
+                        <button type="button" id="rc-emoji-tab-emoji" onclick="switchRuleChatEmojiTab('emoji')" class="px-3 py-1 rounded-md bg-white text-slate-800 shadow-2xs">Emoji</button>
+                        <button type="button" id="rc-emoji-tab-sticker" onclick="switchRuleChatEmojiTab('sticker')" class="px-3 py-1 rounded-md text-slate-500 hover:text-slate-800">Sticker</button>
+                    </div>
+                    <button type="button" onclick="toggleRuleChatEmoji(false)" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-xs"></i></button>
+                </div>
+                <div id="rc-emoji-grid" class="grid grid-cols-8 gap-1"></div>
+                <div id="rc-sticker-grid" class="hidden grid grid-cols-3 gap-2 max-h-40 overflow-y-auto"></div>
+            </div>
+
+            <!-- Clean Messenger-Style Bottom Composer -->
+            <div id="rc-composer-wrap" class="relative msg-composer border-t border-slate-200/80 bg-white shrink-0">
+                <!-- Messenger Plus (+) Tools Popover Menu -->
+                <div id="rc-plus-menu" class="hidden msg-plus-menu">
+                    <button type="button" onclick="runRuleChatPlusTool('image')" class="msg-plus-item">
+                        <span class="msg-plus-item-ico bg-emerald-50 text-emerald-600"><i class="fa-regular fa-image"></i></span>
+                        <span>Gửi hình ảnh</span>
+                    </button>
+                    <button type="button" onclick="runRuleChatPlusTool('sticker')" class="msg-plus-item">
+                        <span class="msg-plus-item-ico bg-amber-50 text-amber-600"><i class="fa-regular fa-face-laugh-beam"></i></span>
+                        <span>Chọn Sticker</span>
+                    </button>
+                    <button type="button" onclick="runRuleChatPlusTool('suggest')" class="msg-plus-item">
+                        <span class="msg-plus-item-ico bg-blue-50 text-[#0084ff]"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
+                        <span>Gợi ý câu hỏi CSKH</span>
+                    </button>
+                    <button type="button" id="rc-btn-tag" onclick="runRuleChatPlusTool('attach')" class="msg-plus-item">
+                        <span class="msg-plus-item-ico bg-indigo-50 text-indigo-600"><i class="fa-solid fa-paperclip"></i></span>
+                        <span>Đính kèm bài / Chủ đề</span>
+                    </button>
+                    <div class="my-1 border-t border-slate-100"></div>
+                    <button type="button" onclick="runRuleChatPlusTool('theme')" class="msg-plus-item">
+                        <span class="msg-plus-item-ico bg-violet-50 text-violet-600"><i class="fa-solid fa-palette"></i></span>
+                        <span>Đổi màu khung chat</span>
+                    </button>
+                    <button type="button" onclick="runRuleChatPlusTool('sound')" class="msg-plus-item">
+                        <span class="msg-plus-item-ico bg-slate-100 text-slate-600"><i id="rc-plus-sound-icon" class="fa-solid fa-bell"></i></span>
+                        <span id="rc-plus-sound-label">Âm báo tin nhắn: Bật</span>
+                    </button>
+                </div>
+                <!-- Active Attached Tag Chip -->
+                <div id="rc-attached-pill-bar" class="hidden px-3.5 pt-2 flex items-center justify-between gap-2 text-xs">
+                    <div id="rc-context-summary" class="flex items-center gap-1.5 min-w-0 truncate"></div>
+                    <button type="button" onclick="clearRuleChatAttachmentTag()" class="text-slate-400 hover:text-rose-500 text-xs shrink-0" title="Bỏ đính kèm"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+
+                <!-- Edit Message Bar -->
+                <div id="rc-edit-preview" class="hidden px-3.5 pt-2 flex items-center justify-between gap-2 text-xs">
+                    <div class="min-w-0 flex-1 pl-2.5 border-l-2 border-amber-500">
+                        <div class="font-bold text-amber-700 text-[11px]"><i class="fa-solid fa-pen mr-1"></i>Đang chỉnh sửa tin nhắn</div>
+                        <div id="rc-edit-text" class="text-slate-500 truncate text-xs"></div>
+                    </div>
+                    <button type="button" onclick="cancelEditRuleChatMessage('popup')" class="text-slate-400 hover:text-slate-600 p-1"><i class="fa-solid fa-xmark text-xs"></i></button>
+                </div>
+
+                <!-- Reply Quote Bar -->
+                <div id="rc-reply-preview" class="hidden px-3.5 pt-2 flex items-center justify-between gap-2 text-xs">
+                    <div class="min-w-0 flex-1 pl-2.5 border-l-2 border-[#0084ff]">
+                        <div class="font-bold text-slate-700 text-[11px]">Đang trả lời <span id="rc-reply-to-name"></span></div>
+                        <div id="rc-reply-to-text" class="text-slate-500 truncate text-xs"></div>
+                    </div>
+                    <button type="button" onclick="clearRuleChatReplyTo('popup')" class="text-slate-400 hover:text-slate-600 p-1"><i class="fa-solid fa-xmark text-xs"></i></button>
+                </div>
+
+                <!-- Image Preview Bar -->
+                <div id="rc-img-preview" class="hidden px-3.5 pt-2 flex items-center gap-2">
+                    <div class="relative inline-block">
+                        <img id="rc-img-thumb" src="" alt="Ảnh đính kèm" class="h-14 w-auto rounded-xl border border-slate-200 object-cover">
+                        <button type="button" onclick="clearRuleChatImage('popup')" class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-slate-800 text-white text-[10px] flex items-center justify-center shadow-sm"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                    <span class="text-xs text-slate-400">Sẵn sàng gửi</span>
+                </div>
+
+                <!-- Authentic Messenger Input Bar: [ + ]  ( Nhắn tin...   ☺ )  [ 👍 ] -->
+                <form id="rc-composer" onsubmit="handleRuleChatPopupSend(event)" class="px-3 py-2.5 flex items-center gap-2">
+                    <button type="button" id="rc-plus-btn" onclick="toggleRuleChatPlusMenu()" class="msg-plus-btn" title="Mở thêm công cụ">
+                        <i class="fa-solid fa-plus text-sm"></i>
+                    </button>
+
+                    <!-- Spacious Messenger Pill Input -->
+                    <div class="msg-input-pill flex-1 flex items-center bg-[#f0f2f5] rounded-full pl-3.5 pr-1.5 py-1.5 min-w-0">
+                        <textarea id="rc-input" rows="1" maxlength="1000"
+                            onfocus="toggleRuleChatPlusMenu(false)"
+                            oninput="onRuleChatPopupInput(this); emitRuleChatTyping('popup')"
+                            onpaste="handleRuleChatPaste(event, 'popup')"
+                            onkeydown="handleRuleChatTextareaKeydown(event, 'popup')"
+                            placeholder="Nhắn tin..."
+                            class="no-scrollbar flex-1 bg-transparent outline-none text-[13.5px] text-slate-900 placeholder-slate-500 resize-none max-h-24 leading-snug py-0.5"></textarea>
+                        <button type="button" onclick="toggleRuleChatPlusMenu(false); toggleRuleChatEmoji()" class="w-7 h-7 rounded-full msg-theme-accent hover:bg-black/5 flex items-center justify-center shrink-0 transition-colors" title="Chèn emoji & sticker">
+                            <i class="fa-solid fa-face-smile text-[16px]"></i>
+                        </button>
+                    </div>
+
+                    <!-- Send or Quick Like 👍 Button -->
+                    <button type="submit" id="rc-send-btn" class="msg-tool-btn shrink-0" title="Gửi 👍">
+                        <i id="rc-send-icon" class="fa-solid fa-thumbs-up text-[17px]"></i>
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Circular Floating Button (FAB) -->
+        <button type="button" id="rule-chat-fab" onclick="toggleRuleChatWidget()"
+            class="pointer-events-auto msg-fab group relative w-14 h-14 rounded-full text-white flex items-center justify-center transition-all active:scale-95"
+            title="Nhắn tin với CSKH">
+            <span id="rc-fab-pulse" class="hidden absolute inset-0 rounded-full bg-[#0084ff]/35 rc-fab-ripple pointer-events-none"></span>
+            <i id="rc-fab-icon" class="fa-brands fa-facebook-messenger text-[28px] transition-transform duration-200 group-hover:scale-110"></i>
+            <span id="rc-unread-badge" class="hidden absolute -top-1 -right-1 min-w-[21px] h-[21px] px-1 rounded-full bg-[#ff3b30] text-white text-[11px] font-extrabold border-2 border-white shadow-sm flex items-center justify-center">0</span>
+        </button>
+    </div>
+
+    <!-- CSKH Auto-Script Live Test Modal -->
+    <div id="ar-test-modal" onclick="closeModal('ar-test-modal')" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div onclick="event.stopPropagation()" class="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-200/80 overflow-hidden animate-fade-in">
+            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 bg-white">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-full msg-avatar-grad text-white flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-headset text-sm"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-sm font-extrabold text-slate-900 truncate">Xem thử kịch bản CSKH</div>
+                        <div id="ar-test-subtitle" class="text-[11px] text-emerald-600 font-semibold truncate">Mô phỏng đúng giao diện học viên</div>
+                    </div>
+                </div>
+                <button type="button" onclick="closeModal('ar-test-modal')" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div id="ar-test-body" class="p-4 bg-[#f4f6f9] space-y-3 min-h-[260px] max-h-[60vh] overflow-y-auto"></div>
+            <div class="px-5 py-3 bg-white border-t border-slate-100 flex items-center justify-between gap-2">
+                <span class="text-[11px] text-slate-400">Dùng dòng <code>---</code> để tách nhiều tin nhắn</span>
+                <button type="button" onclick="closeModal('ar-test-modal')" class="px-4 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Đóng</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Full-screen Chat Image Lightbox -->
+    <div id="rc-lightbox" onclick="closeRuleChatLightbox()" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 cursor-zoom-out">
+        <button type="button" onclick="closeRuleChatLightbox()" class="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center text-lg">
+            <i class="fa-solid fa-xmark"></i>
+        </button>
+        <img id="rc-lightbox-img" src="" alt="Ảnh phóng to" onclick="event.stopPropagation()" class="max-w-full max-h-[88vh] rounded-2xl shadow-2xl border border-white/15 object-contain cursor-default">
     </div>
 
     <!-- ==================== MODALS ==================== -->
@@ -2183,7 +2743,14 @@
                     <button type="button" data-lbmode="fill" onclick="setLeaderboardModeFilter('fill')" class="lb-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold transition-all">Điền từ</button>
                     <button type="button" data-lbmode="fill-meaning" onclick="setLeaderboardModeFilter('fill-meaning')" class="lb-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold transition-all">Điền nghĩa</button>
                 </div>
-                <span id="lb-total-players" class="text-[11px] font-bold text-slate-400">0 học viên</span>
+                <div class="flex items-center gap-2">
+                    <span id="lb-total-players" class="text-[11px] font-bold text-slate-400">0 học viên</span>
+                    <button type="button" id="lb-admin-clear-btn" onclick="confirmClearCurrentLeaderboard()"
+                        class="hidden px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 text-[11px] font-bold transition-all inline-flex items-center gap-1"
+                        title="Admin: Xóa toàn bộ điểm trong BXH đang xem">
+                        <i class="fa-solid fa-trash-can"></i> Xóa Top BXH này
+                    </button>
+                </div>
             </div>
 
             <!-- Leaderboard Content -->
@@ -2194,7 +2761,191 @@
     <div id="re-resize-guide" class="hidden fixed z-50 bg-brand-500 pointer-events-none shadow-sm"></div>
     <div id="re-resize-tooltip" class="hidden fixed z-50 px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-mono font-bold shadow-lg pointer-events-none whitespace-nowrap"></div>
 
+    <!-- CH Play Write Review Modal (Clean Sheet) -->
+    <div id="gp-write-review-modal" onclick="closeChPlayWriteModal()" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div id="gp-write-modal-sheet" onclick="event.stopPropagation()"
+            ondragover="handleFeedbackDragOver(event, 'topic')"
+            ondragleave="handleFeedbackDragLeave(event, 'topic')"
+            ondrop="handleFeedbackDrop(event, 'topic')"
+            class="gp-modal-sheet bg-white rounded-3xl max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200/80 animate-fade-in overflow-hidden">
+            <!-- Modal Header: Topic Name + User Identity -->
+            <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div id="gp-modal-user-av" class="w-10 h-10 rounded-full bg-gradient-to-br from-brand-600 to-indigo-600 text-white font-extrabold text-sm flex items-center justify-center overflow-hidden shrink-0 shadow-xs">U</div>
+                    <div class="min-w-0">
+                        <div id="gp-modal-topic-title" class="text-sm sm:text-base font-extrabold text-slate-900 truncate">Tên chủ đề</div>
+                        <div class="text-xs text-slate-500 flex items-center gap-1.5 mt-0.5">
+                            <span id="gp-modal-user-name" class="font-semibold text-slate-700">Học viên</span>
+                            <span>·</span>
+                            <span>Đánh giá công khai</span>
+                        </div>
+                    </div>
+                </div>
+                <button type="button" onclick="closeChPlayWriteModal()" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-700 flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Modal Body -->
+            <form id="gp-write-review-form" onsubmit="handleSubmitFeedback(event, 'topic', currentTopicId)" class="p-6 overflow-y-auto space-y-5">
+                <input type="file" id="fb-img-input-topic" accept="image/*" multiple class="hidden" onchange="handleFeedbackImageChange(event, 'topic')">
+
+                <!-- 1. Star Selector (Unlit by default!) -->
+                <div class="text-center space-y-2">
+                    <div id="gp-modal-stars-wrap" onmouseleave="hoverFeedbackDraftRating('topic', 0)" class="inline-flex items-center justify-center gap-1.5 sm:gap-2.5">
+                        <button type="button" data-val="1" onmouseenter="hoverFeedbackDraftRating('topic', 1)" onclick="selectRatingInModal(1)" class="gp-big-star text-3xl sm:text-4xl" title="1 sao"><i class="fa-regular fa-star"></i></button>
+                        <button type="button" data-val="2" onmouseenter="hoverFeedbackDraftRating('topic', 2)" onclick="selectRatingInModal(2)" class="gp-big-star text-3xl sm:text-4xl" title="2 sao"><i class="fa-regular fa-star"></i></button>
+                        <button type="button" data-val="3" onmouseenter="hoverFeedbackDraftRating('topic', 3)" onclick="selectRatingInModal(3)" class="gp-big-star text-3xl sm:text-4xl" title="3 sao"><i class="fa-regular fa-star"></i></button>
+                        <button type="button" data-val="4" onmouseenter="hoverFeedbackDraftRating('topic', 4)" onclick="selectRatingInModal(4)" class="gp-big-star text-3xl sm:text-4xl" title="4 sao"><i class="fa-regular fa-star"></i></button>
+                        <button type="button" data-val="5" onmouseenter="hoverFeedbackDraftRating('topic', 5)" onclick="selectRatingInModal(5)" class="gp-big-star text-3xl sm:text-4xl" title="5 sao"><i class="fa-regular fa-star"></i></button>
+                    </div>
+                    <div>
+                        <span id="gp-modal-rating-mood" class="inline-block text-xs font-bold px-3.5 py-1 rounded-full border bg-slate-100 text-slate-500 border-slate-200">
+                            Chạm vào ngôi sao để chọn mức đánh giá
+                        </span>
+                    </div>
+                </div>
+
+                <!-- 2. Quick Tags (Appear once rating is chosen) -->
+                <div id="gp-modal-tags-wrap" class="hidden space-y-2">
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Điểm nổi bật (chọn nhanh)</div>
+                    <div id="gp-modal-tags-list" class="flex flex-wrap gap-1.5"></div>
+                </div>
+
+                <!-- 3. Optional Attached Word Pill -->
+                <div id="gp-modal-word-pill-wrap" class="hidden"></div>
+
+                <!-- 4. Clean Review Textarea + Images -->
+                <div class="rounded-2xl border border-slate-200 bg-slate-50/60 focus-within:bg-white focus-within:border-brand-600 focus-within:ring-2 focus-within:ring-brand-500/15 transition-all overflow-hidden">
+                    <textarea id="fb-input-topic" rows="4" maxlength="800"
+                        oninput="onFeedbackDraftInput('topic', this)"
+                        onpaste="handleFeedbackPaste(event, 'topic')"
+                        placeholder="Chia sẻ trải nghiệm học tập của bạn về bộ từ vựng này... (Hỗ trợ Ctrl+V dán ảnh chụp màn hình)"
+                        class="w-full px-4 py-3.5 bg-transparent outline-none text-sm text-slate-800 placeholder-slate-400 resize-none leading-relaxed"></textarea>
+
+                    <div id="gp-modal-images-preview" class="hidden px-4 pb-3 flex flex-wrap items-center gap-2"></div>
+
+                    <div class="px-3.5 py-2 bg-slate-100/70 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="triggerFeedbackImageUpload('topic')"
+                                class="px-3 py-1.5 rounded-full bg-white hover:bg-brand-50 text-slate-600 hover:text-brand-600 border border-slate-200 text-xs font-bold inline-flex items-center gap-1.5 transition-colors">
+                                <i class="fa-regular fa-image text-brand-600"></i> <span id="gp-modal-img-count">Ảnh (0/3)</span>
+                            </button>
+                            <button type="button" onclick="toggleModalEmojiStrip()"
+                                class="w-8 h-8 rounded-full bg-white hover:bg-brand-50 text-slate-600 hover:text-brand-600 border border-slate-200 text-xs flex items-center justify-center transition-colors" title="Chèn emoji">
+                                <i class="fa-regular fa-face-smile"></i>
+                            </button>
+                            <button type="button" id="gp-modal-word-btn" onclick="toggleModalWordSelect()"
+                                class="px-3 py-1.5 rounded-full bg-white hover:bg-brand-50 text-slate-600 hover:text-brand-600 border border-slate-200 text-xs font-bold inline-flex items-center gap-1 transition-colors" title="Gắn 1 từ vựng trong chủ đề">
+                                <i class="fa-solid fa-tag text-brand-600 text-[11px]"></i> Gắn từ
+                            </button>
+                        </div>
+                        <span id="fb-char-count-topic" class="text-[11px] font-mono text-slate-400">0/800</span>
+                    </div>
+                </div>
+
+                <!-- Optional Emoji Strip inside Modal -->
+                <div id="gp-modal-emoji-strip" class="hidden flex flex-wrap items-center gap-1 p-2 rounded-2xl bg-slate-50 border border-slate-200">
+                    <button type="button" onclick="insertFeedbackDraftEmoji('topic', '👍')" class="w-8 h-8 rounded-full hover:bg-white text-base">👍</button>
+                    <button type="button" onclick="insertFeedbackDraftEmoji('topic', '❤️')" class="w-8 h-8 rounded-full hover:bg-white text-base">❤️</button>
+                    <button type="button" onclick="insertFeedbackDraftEmoji('topic', '🔥')" class="w-8 h-8 rounded-full hover:bg-white text-base">🔥</button>
+                    <button type="button" onclick="insertFeedbackDraftEmoji('topic', '👏')" class="w-8 h-8 rounded-full hover:bg-white text-base">👏</button>
+                    <button type="button" onclick="insertFeedbackDraftEmoji('topic', '🙏')" class="w-8 h-8 rounded-full hover:bg-white text-base">🙏</button>
+                    <button type="button" onclick="insertFeedbackDraftEmoji('topic', '✨')" class="w-8 h-8 rounded-full hover:bg-white text-base">✨</button>
+                    <button type="button" onclick="insertFeedbackDraftEmoji('topic', '💡')" class="w-8 h-8 rounded-full hover:bg-white text-base">💡</button>
+                    <button type="button" onclick="insertFeedbackDraftEmoji('topic', '🎯')" class="w-8 h-8 rounded-full hover:bg-white text-base">🎯</button>
+                </div>
+
+                <!-- Optional Word Dropdown inside Modal -->
+                <div id="gp-modal-word-select-wrap" class="hidden">
+                    <select id="gp-modal-word-select" onchange="setFeedbackDraftWord('topic', this.value)"
+                        class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:border-brand-600">
+                    </select>
+                </div>
+
+                <!-- Modal Footer Buttons -->
+                <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+                    <button type="button" onclick="closeChPlayWriteModal()" class="px-5 py-2.5 rounded-full text-xs sm:text-sm font-bold text-slate-600 hover:bg-slate-100 transition-colors">
+                        Hủy
+                    </button>
+                    <button type="submit" id="gp-modal-submit-btn" disabled
+                        class="px-6 py-2.5 rounded-full bg-brand-600 hover:bg-brand-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-extrabold shadow-sm transition-all active:scale-95">
+                        Đăng bài đánh giá
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Feedback Reply Modal -->
+    <div id="fb-reply-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl animate-fade-in">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                    <i class="fa-solid fa-reply text-brand-600"></i> Phản hồi góp ý
+                </h3>
+                <button type="button" onclick="closeModal('fb-reply-modal')" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form onsubmit="handleSaveFeedbackReply(event)" class="space-y-4">
+                <input type="hidden" id="fb-reply-id">
+                <div id="fb-reply-quote" class="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 italic leading-relaxed"></div>
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <label class="text-xs font-bold text-slate-600 uppercase">Nội dung phản hồi *</label>
+                        <span class="text-[10px] font-semibold text-slate-400">Chọn mẫu nhanh bên dưới</span>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5 mb-2">
+                        <button type="button" onclick="applyFeedbackReplyQuickTpl(0)" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[11px] font-bold transition-colors">✅ Đã sửa lỗi</button>
+                        <button type="button" onclick="applyFeedbackReplyQuickTpl(1)" class="px-2.5 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200/80 text-[11px] font-bold transition-colors">💡 Ghi nhận góp ý</button>
+                        <button type="button" onclick="applyFeedbackReplyQuickTpl(2)" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/80 text-[11px] font-bold transition-colors">❤️ Cảm ơn khen</button>
+                    </div>
+                    <textarea id="fb-reply-text" rows="3" required placeholder="Cảm ơn bạn đã góp ý, mình đã cập nhật lại..."
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-sm resize-none"></textarea>
+                </div>
+                <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="fb-reply-resolve" checked class="w-4 h-4 rounded accent-emerald-600">
+                    <span>Đồng thời đánh dấu góp ý này là <b>Đã xử lý</b></span>
+                </label>
+                <div class="flex justify-end gap-2 pt-1">
+                    <button type="button" onclick="closeModal('fb-reply-modal')" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Hủy</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl text-sm font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-sm">Gửi phản hồi</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Edit Own Feedback Modal -->
+    <div id="fb-edit-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl animate-fade-in">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                    <i class="fa-solid fa-pen text-brand-600"></i> Chỉnh sửa góp ý
+                </h3>
+                <button type="button" onclick="closeModal('fb-edit-modal')" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form onsubmit="handleSaveFeedbackEdit(event)" class="space-y-4">
+                <input type="hidden" id="fb-edit-id">
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 uppercase mb-1.5">Nội dung góp ý *</label>
+                    <textarea id="fb-edit-text" rows="4" maxlength="800" required
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none text-sm resize-none"></textarea>
+                </div>
+                <div class="flex justify-end gap-2">
+                    <button type="button" onclick="closeModal('fb-edit-modal')" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Hủy</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl text-sm font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-sm">Lưu thay đổi</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- ==================== APPLICATION LOGIC & FIREBASE ==================== -->
     <script type="module" src="app.js"></script>
+    <script type="module" src="state.js"></script>
+    <script type="module" src="vocab.js"></script>
+    <script type="module" src="rules.js"></script>
 </body>
 </html>
