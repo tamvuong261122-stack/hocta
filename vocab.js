@@ -1,10 +1,11 @@
 import {
-    state, isAdminUser, hasPerm, getUserRoleSummaryText,
+    state, isAdminUser, hasPerm, canCreateTopics, getDefaultHomeView, getUserRoleSummaryText,
     saveTopicDoc, deleteTopicDoc, saveProgressDoc,
+    saveMasteredWrongWords, recordAdminAuditLog, recordStudyActivity,
     recordReviewHistory, computeReviewPoints,
     playSfx, updateSfxUI, runReviewCountdownIntro, cancelReviewIntro,
     startReviewTimer, stopReviewTimer, resetReviewTimerUI, formatDurationShort,
-    speakWord, speakText, closeModal, openConfirmModal, showToast, escapeHtml, escapeJs
+    speakWord, speakText, stopAllSpeechAudio, setSpeechAccent, closeModal, openConfirmModal, showToast, escapeHtml, escapeJs
 } from './state.js';
 
 // Debounce timers & manual-edit flags for Dictionary API
@@ -20,6 +21,7 @@ let isNewPosManuallyEdited = false;
 export function renderMyTopics() {
     const grid = document.getElementById('my-topics-grid');
     if (!grid || !state.currentUser) return;
+    renderWrongWordsNotebook();
 
     const keyword = (document.getElementById('my-topics-search')?.value || '').trim().toLowerCase();
     const mine = state.appTopics.filter(t => {
@@ -118,14 +120,20 @@ export function renderTopicCard(topic, isOwnerView) {
                 <button onclick="startFillWordMode('${topic.id}')" class="py-2 px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 text-xs font-semibold transition-all flex items-center justify-center gap-1.5">
                     <i class="fa-solid fa-pen-to-square"></i> Điền từ
                 </button>
+                <button onclick="startDictationMode('${topic.id}')" class="py-2 px-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-semibold transition-all flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-headphones"></i> Nghe chép
+                </button>
+                <button onclick="startPronunciationMode('${topic.id}')" class="py-2 px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition-all flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-microphone"></i> Phát âm
+                </button>
             </div>
         </div>
     `;
 }
 
 window.openTopicModal = function(topicId = null) {
-    if (!topicId && state.currentUser && state.currentUser.role === 'admin') {
-        showToast('Tài khoản Admin không được tạo chủ đề. Chỉ tài khoản thường mới có quyền tạo chủ đề!', 'error');
+    if (!topicId && !canCreateTopics()) {
+        showToast('Tài khoản được phân quyền không được tạo chủ đề. Chỉ học viên thường mới có quyền tạo chủ đề!', 'error');
         return;
     }
     const modal = document.getElementById('topic-modal');
@@ -185,8 +193,8 @@ window.handleSaveTopic = async function(e) {
         });
         showToast('Đã cập nhật chủ đề!', 'success');
     } else {
-        if (state.currentUser.role === 'admin') {
-            showToast('Tài khoản Admin không được tạo chủ đề mới!', 'error');
+        if (!canCreateTopics()) {
+            showToast('Tài khoản được phân quyền không được tạo chủ đề mới!', 'error');
             closeModal('topic-modal');
             return;
         }
@@ -222,6 +230,9 @@ window.confirmDeleteTopic = function(topicId) {
         `Bạn có chắc chắn muốn xóa chủ đề "${topic.title}" cùng toàn bộ ${((topic.words || []).length)} từ vựng bên trong?`,
         async () => {
             await deleteTopicDoc(topicId);
+            if (!isOwner && hasPerm('moderation')) {
+                await recordAdminAuditLog('topic_delete', topic.title || topicId, `Tác giả: ${topic.ownerName || 'Ẩn danh'} · ${(topic.words || []).length} từ`);
+            }
             if (currentTopicId === topicId && state.currentView === 'topic-detail') {
                 navigateTo(state.previousView || 'my-topics');
             } else {
@@ -360,7 +371,7 @@ window.openTopicDetail = function(topicId) {
 };
 
 window.goBackFromDetail = function() {
-    const target = (state.previousView && state.previousView !== 'topic-detail') ? state.previousView : (state.currentUser?.role === 'admin' ? 'admin' : 'my-topics');
+    const target = (state.previousView && state.previousView !== 'topic-detail') ? state.previousView : getDefaultHomeView(state.currentUser);
     navigateTo(target);
 };
 
@@ -388,7 +399,7 @@ export function renderTopicDetail(topicId) {
     document.getElementById('detail-edit-topic-btn').classList.toggle('hidden', !canEdit);
     const delTopicBtn = document.getElementById('detail-delete-topic-btn');
     if (delTopicBtn) delTopicBtn.classList.toggle('hidden', !canDeleteTopic);
-    document.getElementById('detail-clone-btn').classList.toggle('hidden', isOwner || isAdmin);
+    document.getElementById('detail-clone-btn').classList.toggle('hidden', isOwner || !canCreateTopics());
     document.getElementById('add-word-panel').classList.toggle('hidden', !canEdit);
 
     const allWords = topic.words || [];
@@ -446,6 +457,9 @@ export function renderTopicDetail(topicId) {
                 <button onclick="speakWordById('${w.id}')" class="p-2 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-600 transition-colors" title="Nghe phát âm">
                     <i class="fa-solid fa-volume-high text-xs"></i>
                 </button>
+                <button onclick="openQuickMicCheck('${escapeJs(w.en)}', '${escapeJs(w.vi || '')}', '${escapeJs(w.phonetic || '')}', '${escapeJs(w.audio || '')}')" class="p-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-600 transition-colors" title="Kiểm tra phát âm bằng Micro">
+                    <i class="fa-solid fa-microphone text-xs"></i>
+                </button>
                 ${canEdit ? `
                     <button onclick="openEditWordModal('${w.id}')" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors" title="Sửa từ">
                         <i class="fa-solid fa-pen text-xs"></i>
@@ -463,8 +477,8 @@ export function renderTopicDetail(topicId) {
 
 window.cloneTopic = async function(topicId) {
     if (!state.currentUser) return;
-    if (state.currentUser.role === 'admin') {
-        showToast('Tài khoản Admin không thể lưu bản sao để tạo chủ đề cá nhân!', 'error');
+    if (!canCreateTopics()) {
+        showToast('Tài khoản được phân quyền không thể lưu bản sao để tạo chủ đề cá nhân!', 'error');
         return;
     }
     const src = state.appTopics.find(t => t.id === topicId);
@@ -1039,8 +1053,12 @@ window.deleteWord = async function(wordId) {
         showToast('Bạn không có quyền Kiểm duyệt để xóa từ trong chủ đề này!', 'error');
         return;
     }
+    const deletedWordObj = (topic.words || []).find(w => w.id === wordId);
     const updatedWords = (topic.words || []).filter(w => w.id !== wordId);
     await saveTopicDoc({ ...topic, words: updatedWords });
+    if (!isOwner && hasPerm('moderation')) {
+        await recordAdminAuditLog('word_delete', `${deletedWordObj?.en || wordId} (${topic.title})`, `Nghĩa: ${deletedWordObj?.vi || ''}`);
+    }
     renderTopicDetail(currentTopicId);
     showToast('Đã xóa từ vựng.', 'info');
 };
@@ -1311,16 +1329,18 @@ export function buildBalancedRounds(wordsList, maxPerRound = 8) {
     return rounds;
 }
 
-window.startMatchingReview = function(topicId, customWords = null) {
-    const topic = state.appTopics.find(t => t.id === topicId);
+window.startMatchingReview = function(topicId, customWords = null, customTitle = null) {
+    const isVirtual = topicId === '__wrong_notebook__';
+    const topic = isVirtual ? null : state.appTopics.find(t => t.id === topicId);
     const sourceWords = customWords || topic?.words || [];
-    if (!topic || sourceWords.length < 2) {
+    if ((!topic && !isVirtual) || sourceWords.length < 2) {
         showToast('Cần ít nhất 2 từ vựng để ôn tập chọn nghĩa!', 'error');
         return;
     }
 
     window.currentTopicId = topicId;
-    document.getElementById('mt-topic-title').textContent = topic.title;
+    const displayTitle = customTitle || (topic ? topic.title : 'Sổ tay Từ hay sai');
+    document.getElementById('mt-topic-title').textContent = displayTitle;
 
     const allWords = [...sourceWords];
     const rounds = buildBalancedRounds(allWords, 8);
@@ -1343,7 +1363,9 @@ window.startMatchingReview = function(topicId, customWords = null) {
         totalAnswered: 0,
         allFailedWords: [],
         lockedTurn: false,
-        isFullRun: !customWords
+        isFullRun: !customWords && !isVirtual,
+        topicTitle: displayTitle,
+        isVirtualNotebook: isVirtual
     };
 
     document.getElementById('mt-start-label').textContent = 'Làm lại';
@@ -1372,7 +1394,7 @@ window.beginMatchingSession = function() {
 
     runReviewCountdownIntro({
         modeLabel: `Ôn tập chọn nghĩa · ${shuffledAll.length} từ`,
-        topicTitle: topic ? topic.title : 'Ôn tập từ vựng',
+        topicTitle: state.mtState.topicTitle || (topic ? topic.title : 'Ôn tập từ vựng'),
         onComplete: () => {
             if (state.currentView !== 'matching') return;
             state.mtState.started = true;
@@ -1655,32 +1677,37 @@ export function scheduleFillAutoNext() {
     }, FILL_AUTO_NEXT_MS);
 }
 
-window.startFillWordMode = function(topicId, customWords = null, forcedMode = null) {
-    const topic = state.appTopics.find(t => t.id === topicId);
+window.startFillWordMode = function(topicId, customWords = null, forcedMode = null, customTitle = null) {
+    const isVirtual = topicId === '__wrong_notebook__';
+    const topic = isVirtual ? null : state.appTopics.find(t => t.id === topicId);
     const sourceWords = customWords || topic?.words || [];
-    if (!topic || sourceWords.length === 0) {
+    if ((!topic && !isVirtual) || sourceWords.length === 0) {
         showToast('Chủ đề này chưa có từ vựng để điền từ!', 'error');
         return;
     }
 
     window.currentTopicId = topicId;
-    document.getElementById('fw-topic-title').textContent = topic.title;
+    const displayTitle = customTitle || (topic ? topic.title : 'Sổ tay Từ hay sai');
+    document.getElementById('fw-topic-title').textContent = displayTitle;
     const countEl = document.getElementById('fw-picker-word-count');
     if (countEl) countEl.textContent = `${sourceWords.length} từ vựng`;
 
     state.fwState = {
         mode: forcedMode || state.fwState.mode || 'vi-to-en',
         queue: [...sourceWords],
+        sourceAll: [...sourceWords],
         started: false,
         currentIndex: 0,
         score: 0,
         wrongWords: [],
         answered: false,
         revealedCount: 0,
-        isFullRun: !customWords
+        isFullRun: !customWords && !isVirtual,
+        topicTitle: displayTitle,
+        isVirtualNotebook: isVirtual
     };
 
-    if (customWords) {
+    if (customWords && !isVirtual) {
         state.fwState.queue.sort(() => Math.random() - 0.5);
     }
 
@@ -1688,9 +1715,9 @@ window.startFillWordMode = function(topicId, customWords = null, forcedMode = nu
     updateSfxUI();
     resetReviewTimerUI('fw-timer');
 
-    if (customWords) {
+    if (customWords && !isVirtual) {
         // Ôn lại các từ sai -> giữ nguyên chế độ hiện tại và vào thẳng intro 5-4-3-2-1
-        launchFillSessionWithIntro(topic.title, true);
+        launchFillSessionWithIntro(displayTitle, true);
     } else {
         // Mở màn chọn 2 chế độ: Điền từ / Điền nghĩa
         showFillModePicker();
@@ -1711,21 +1738,27 @@ window.showFillModePicker = function() {
 };
 
 window.selectFillModeAndStart = function(mode) {
-    const topic = state.appTopics.find(t => t.id === currentTopicId);
-    if (!topic || !topic.words || topic.words.length === 0) return;
+    const isVirtual = currentTopicId === '__wrong_notebook__';
+    const topic = isVirtual ? null : state.appTopics.find(t => t.id === currentTopicId);
+    const baseWords = isVirtual ? (state.fwState.sourceAll || []) : (topic?.words || []);
+    if (baseWords.length === 0) return;
+    const displayTitle = isVirtual ? (state.fwState.topicTitle || 'Sổ tay Từ hay sai') : topic.title;
 
     state.fwState = {
         mode: mode === 'en-to-vi' ? 'en-to-vi' : 'vi-to-en',
-        queue: [...topic.words].sort(() => Math.random() - 0.5),
+        queue: [...baseWords].sort(() => Math.random() - 0.5),
+        sourceAll: [...baseWords],
         started: false,
         currentIndex: 0,
         score: 0,
         wrongWords: [],
         answered: false,
         revealedCount: 0,
-        isFullRun: true
+        isFullRun: !isVirtual,
+        topicTitle: displayTitle,
+        isVirtualNotebook: isVirtual
     };
-    launchFillSessionWithIntro(topic.title, false);
+    launchFillSessionWithIntro(displayTitle, isVirtual);
 };
 
 window.beginFillWordSession = function() {
@@ -2005,6 +2038,1366 @@ window.retryWrongFillWords = function() {
     }
 };
 
+
+
+
+// ============================================================
+// EXIT PRACTICE HELPER (Hỗ trợ cả chủ đề thật & Sổ tay từ hay sai)
+// ============================================================
+window.exitPracticeToOrigin = function() {
+    clearFillAutoNextTimer();
+    clearDictationAutoNextTimer();
+    stopPronunciationMic();
+    cancelReviewIntro();
+    stopReviewTimer();
+    if (!currentTopicId || currentTopicId === '__wrong_notebook__' || !state.appTopics.some(t => t.id === currentTopicId)) {
+        navigateTo(getDefaultHomeView(state.currentUser));
+    } else {
+        openTopicDetail(currentTopicId);
+    }
+};
+
+// ============================================================
+// 9E. SỔ TAY "TỪ HAY SAI" TỰ ĐỘNG (WRONG WORDS NOTEBOOK)
+// ============================================================
+let wrongNotebookExpanded = false;
+
+export function getWrongWordsNotebookList(userId = state.currentUser?.id) {
+    if (!userId) return [];
+    const masteredMap = (state.appMasteredWrongWords && state.appMasteredWrongWords[userId]) || {};
+    const byKey = new Map();
+
+    // Tạo bảng tra nhanh từ sống để lấy phonetic, pos, audio
+    const liveWordIndex = new Map();
+    (state.appTopics || []).forEach(t => {
+        (t.words || []).forEach(w => {
+            const k = normalizeAnswer(w.en);
+            if (k && !liveWordIndex.has(k)) {
+                liveWordIndex.set(k, { ...w, topicId: t.id, topicTitle: t.title });
+            }
+        });
+    });
+
+    (state.appReviewHistory || []).forEach(h => {
+        if (!h || h.userId !== userId || !Array.isArray(h.wrongWords) || h.wrongWords.length === 0) return;
+        const ts = new Date(h.completedAt || 0).getTime() || 0;
+        h.wrongWords.forEach(w => {
+            const en = String(w?.en || '').trim();
+            const vi = String(w?.vi || '').trim();
+            const key = normalizeAnswer(en);
+            if (!key) return;
+
+            const masteredTs = Number(masteredMap[key]) || 0;
+            // Nếu học viên đã đánh dấu thuộc SAU lần sai này -> bỏ qua lần sai cũ này
+            if (masteredTs && ts <= masteredTs) return;
+
+            const live = liveWordIndex.get(key);
+            const existing = byKey.get(key);
+            if (existing) {
+                existing.missCount++;
+                if (ts > existing.lastMissedTs) {
+                    existing.lastMissedTs = ts;
+                    existing.topicTitle = h.topicTitle || existing.topicTitle;
+                }
+            } else {
+                byKey.set(key, {
+                    id: 'ww_' + key.replace(/[^a-z0-9]/g, '_') + '_' + Math.random().toString(36).slice(2, 5),
+                    key,
+                    en: live?.en || en,
+                    vi: live?.vi || vi || '(chưa có nghĩa)',
+                    phonetic: live?.phonetic || '',
+                    pos: live?.pos || '',
+                    audio: live?.audio || '',
+                    topicTitle: h.topicTitle || live?.topicTitle || '',
+                    missCount: 1,
+                    lastMissedTs: ts
+                });
+            }
+        });
+    });
+
+    return Array.from(byKey.values()).sort((a, b) => {
+        if (b.missCount !== a.missCount) return b.missCount - a.missCount;
+        return b.lastMissedTs - a.lastMissedTs;
+    });
+}
+
+window.toggleWrongNotebookExpanded = function() {
+    wrongNotebookExpanded = !wrongNotebookExpanded;
+    renderWrongWordsNotebook();
+};
+
+window.markWrongWordMastered = async function(wordKey, displayEn) {
+    if (!state.currentUser || !wordKey) return;
+    const uid = state.currentUser.id;
+    const curMap = { ...((state.appMasteredWrongWords && state.appMasteredWrongWords[uid]) || {}) };
+    curMap[wordKey] = Date.now();
+    await saveMasteredWrongWords(uid, curMap);
+    playSfx('correct');
+    renderWrongWordsNotebook();
+    showToast(`Đã đánh dấu thuộc từ "${displayEn}" và gỡ khỏi Sổ tay hay sai!`, 'success');
+};
+
+window.clearAllWrongWordsNotebook = function() {
+    if (!state.currentUser) return;
+    const list = getWrongWordsNotebookList(state.currentUser.id);
+    if (list.length === 0) return;
+    openConfirmModal(
+        'Đánh dấu đã thuộc tất cả?',
+        `Gỡ toàn bộ ${list.length} từ hiện tại khỏi Sổ tay "Từ hay sai"? (Nếu sau này bạn làm sai lại, từ sẽ tự động quay lại sổ tay).`,
+        async () => {
+            const uid = state.currentUser.id;
+            const curMap = { ...((state.appMasteredWrongWords && state.appMasteredWrongWords[uid]) || {}) };
+            const now = Date.now();
+            list.forEach(item => { curMap[item.key] = now; });
+            await saveMasteredWrongWords(uid, curMap);
+            renderWrongWordsNotebook();
+            showToast('Tuyệt vời! Sổ tay từ hay sai đã sạch bóng.', 'success');
+        }
+    );
+};
+
+window.practiceWrongWordsNotebook = function(mode) {
+    const list = getWrongWordsNotebookList();
+    if (list.length === 0) {
+        showToast('Sổ tay từ hay sai hiện đang trống!', 'info');
+        return;
+    }
+    const wordsPayload = list.slice(0, 30);
+    if (mode === 'matching') {
+        if (wordsPayload.length < 2) {
+            showToast('Cần ít nhất 2 từ trong sổ tay để ôn chọn nghĩa. Bạn có thể chọn Điền từ hoặc Nghe chép!', 'info');
+            return;
+        }
+        startMatchingReview('__wrong_notebook__', wordsPayload, `Sổ tay Từ hay sai (${wordsPayload.length} từ)`);
+    } else if (mode === 'fill') {
+        startFillWordMode('__wrong_notebook__', wordsPayload, 'vi-to-en', `Sổ tay Từ hay sai (${wordsPayload.length} từ)`);
+    } else if (mode === 'dictation') {
+        startDictationMode('__wrong_notebook__', wordsPayload, `Sổ tay Từ hay sai (${wordsPayload.length} từ)`);
+    } else if (mode === 'pronunciation') {
+        startPronunciationMode('__wrong_notebook__', wordsPayload, `Sổ tay Từ hay sai (${wordsPayload.length} từ)`);
+    }
+};
+
+export function renderWrongWordsNotebook() {
+    const box = document.getElementById('wrong-words-notebook-section');
+    if (!box || !state.currentUser) return;
+
+    const list = getWrongWordsNotebookList(state.currentUser.id);
+    if (list.length === 0) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+    }
+
+    box.classList.remove('hidden');
+    const previewLimit = wrongNotebookExpanded ? list.length : Math.min(6, list.length);
+    const shown = list.slice(0, previewLimit);
+
+    box.innerHTML = `
+        <div class="bg-white rounded-3xl border border-rose-200/80 shadow-sm overflow-hidden mb-6 animate-fade-in">
+            <div class="px-5 sm:px-6 py-4 bg-gradient-to-r from-rose-50/85 via-white to-amber-50/60 border-b border-rose-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+                <div class="flex items-start sm:items-center gap-3.5 min-w-0">
+                    <div class="w-11 h-11 rounded-2xl bg-rose-500 text-white flex items-center justify-center text-lg shadow-sm shadow-rose-500/25 shrink-0">
+                        <i class="fa-solid fa-book-medical"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h3 class="text-base font-extrabold text-slate-900">Sổ tay "Từ hay sai" tự động</h3>
+                            <span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold">${list.length} từ cần khắc phục</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-0.5">Tự động gom các từ bạn từng làm sai trong lịch sử ôn tập để ôn dứt điểm bất cứ lúc nào.</p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    ${list.length >= 2 ? `
+                        <button type="button" onclick="practiceWrongWordsNotebook('matching')" class="px-3 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold shadow-xs transition-all inline-flex items-center gap-1.5">
+                            <i class="fa-solid fa-list-check"></i> Chọn nghĩa
+                        </button>
+                    ` : ''}
+                    <button type="button" onclick="practiceWrongWordsNotebook('fill')" class="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs transition-all inline-flex items-center gap-1.5">
+                        <i class="fa-solid fa-pen-to-square"></i> Điền từ
+                    </button>
+                    <button type="button" onclick="practiceWrongWordsNotebook('dictation')" class="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-xs transition-all inline-flex items-center gap-1.5">
+                        <i class="fa-solid fa-headphones"></i> Nghe chép
+                    </button>
+                    <button type="button" onclick="practiceWrongWordsNotebook('pronunciation')" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-all inline-flex items-center gap-1.5">
+                        <i class="fa-solid fa-microphone"></i> Phát âm
+                    </button>
+                    <button type="button" onclick="clearAllWrongWordsNotebook()" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-500 hover:text-emerald-700 text-xs font-bold transition-all" title="Đánh dấu đã thuộc hết tất cả">
+                        <i class="fa-solid fa-check-double"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="p-4 sm:p-5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    ${shown.map(item => `
+                        <div class="p-3 rounded-2xl bg-slate-50/80 hover:bg-rose-50/40 border border-slate-200/80 flex items-center justify-between gap-2.5 transition-all">
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="font-extrabold text-slate-900 text-sm truncate">${escapeHtml(item.en)}</span>
+                                    <span class="px-1.5 py-0.5 rounded-md bg-rose-100 text-rose-700 text-[10px] font-extrabold shrink-0">Sai ${item.missCount}×</span>
+                                </div>
+                                <div class="text-xs text-slate-600 truncate mt-0.5">${escapeHtml(item.vi)}</div>
+                                ${item.phonetic ? `<div class="text-[11px] font-mono text-brand-600 truncate">${escapeHtml(item.phonetic)}</div>` : ''}
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button type="button" onclick="speakText('${escapeJs(item.en)}')" class="w-7 h-7 rounded-lg bg-white hover:bg-brand-50 text-brand-600 border border-slate-200 flex items-center justify-center transition-colors" title="Nghe phát âm">
+                                    <i class="fa-solid fa-volume-high text-[11px]"></i>
+                                </button>
+                                <button type="button" onclick="openQuickMicCheck('${escapeJs(item.en)}', '${escapeJs(item.vi)}', '${escapeJs(item.phonetic || '')}', '${escapeJs(item.audio || '')}')" class="w-7 h-7 rounded-lg bg-white hover:bg-emerald-50 text-emerald-600 border border-slate-200 flex items-center justify-center transition-colors" title="Đọc thử bằng Micro">
+                                    <i class="fa-solid fa-microphone text-[11px]"></i>
+                                </button>
+                                <button type="button" onclick="markWrongWordMastered('${escapeJs(item.key)}', '${escapeJs(item.en)}')" class="w-7 h-7 rounded-lg bg-white hover:bg-emerald-600 text-emerald-600 hover:text-white border border-emerald-200 flex items-center justify-center transition-colors" title="Đã thuộc — gỡ khỏi sổ tay">
+                                    <i class="fa-solid fa-check text-[11px]"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+
+                ${list.length > 6 ? `
+                    <div class="mt-3 text-center">
+                        <button type="button" onclick="toggleWrongNotebookExpanded()" class="px-4 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors">
+                            ${wrongNotebookExpanded ? 'Thu gọn danh sách' : `Xem thêm ${list.length - 6} từ hay sai khác`}
+                            <i class="fa-solid fa-chevron-${wrongNotebookExpanded ? 'up' : 'down'} ml-1 text-[10px]"></i>
+                        </button>
+                    </div>
+                ` : ''}
+            </div>
+        </div>
+    `;
+}
+window.renderWrongWordsNotebook = renderWrongWordsNotebook;
+
+// ============================================================
+// 9F. CHẾ ĐỘ NGHE & CHÉP CHÍNH TẢ (DICTATION MODE)
+// ============================================================
+let dtAutoNextTimeout = null;
+
+export function clearDictationAutoNextTimer() {
+    if (dtAutoNextTimeout) {
+        clearTimeout(dtAutoNextTimeout);
+        dtAutoNextTimeout = null;
+    }
+}
+
+export function buildCharDiffHtml(userRaw, targetRaw) {
+    const u = String(userRaw || '').trim();
+    const t = String(targetRaw || '').trim();
+    const maxLen = Math.max(u.length, t.length);
+    let userHtml = '';
+    let targetHtml = '';
+
+    for (let i = 0; i < maxLen; i++) {
+        const uc = u[i] || '';
+        const tc = t[i] || '';
+        if (uc.toLowerCase() === tc.toLowerCase() && uc !== '') {
+            userHtml += `<span class="dt-char-ok">${escapeHtml(uc)}</span>`;
+            targetHtml += `<span class="dt-char-ok">${escapeHtml(tc)}</span>`;
+        } else {
+            if (uc) userHtml += `<span class="dt-char-err">${escapeHtml(uc)}</span>`;
+            if (tc) targetHtml += `<span class="dt-char-miss">${escapeHtml(tc)}</span>`;
+        }
+    }
+    return { userHtml, targetHtml };
+}
+
+window.startDictationMode = function(topicId, customWords = null, customTitle = null) {
+    const isVirtual = topicId === '__wrong_notebook__';
+    const topic = isVirtual ? null : state.appTopics.find(t => t.id === topicId);
+    const sourceWords = customWords || topic?.words || [];
+    if ((!topic && !isVirtual) || sourceWords.length === 0) {
+        showToast('Chủ đề này chưa có từ vựng để luyện nghe chép chính tả!', 'error');
+        return;
+    }
+
+    window.currentTopicId = topicId;
+    const displayTitle = customTitle || (topic ? topic.title : 'Sổ tay Từ hay sai');
+    document.getElementById('dt-topic-title').textContent = displayTitle;
+
+    state.dtState = {
+        queue: [...sourceWords].sort(() => Math.random() - 0.5),
+        sourceAll: [...sourceWords],
+        started: false,
+        currentIndex: 0,
+        score: 0,
+        wrongWords: [],
+        answered: false,
+        showMeaning: false,
+        showBlanks: false,
+        isFullRun: !customWords && !isVirtual,
+        topicTitle: displayTitle,
+        isVirtualNotebook: isVirtual
+    };
+
+    document.getElementById('dt-card-container')?.classList.remove('hidden');
+    document.getElementById('dt-summary-container')?.classList.add('hidden');
+    navigateTo('dictation');
+    updateSfxUI();
+    resetReviewTimerUI('dt-timer');
+    renderDictationQuestion();
+    beginDictationSession(Boolean(customWords));
+};
+
+window.beginDictationSession = function(isRetry = false) {
+    const base = state.dtState.sourceAll || [];
+    if (base.length === 0) return;
+    clearDictationAutoNextTimer();
+
+    state.dtState.queue = [...base].sort(() => Math.random() - 0.5);
+    state.dtState.started = false;
+    state.dtState.currentIndex = 0;
+    state.dtState.score = 0;
+    state.dtState.wrongWords = [];
+    state.dtState.answered = false;
+    state.dtState.showMeaning = false;
+    state.dtState.showBlanks = false;
+
+    document.getElementById('dt-card-container')?.classList.remove('hidden');
+    document.getElementById('dt-summary-container')?.classList.add('hidden');
+    resetReviewTimerUI('dt-timer');
+    renderDictationQuestion();
+
+    runReviewCountdownIntro({
+        modeLabel: `Nghe & Chép chính tả${isRetry ? ' · Ôn từ sai' : ''} · ${state.dtState.queue.length} từ`,
+        topicTitle: state.dtState.topicTitle || 'Nghe chép chính tả',
+        onComplete: () => {
+            if (state.currentView !== 'dictation') return;
+            state.dtState.started = true;
+            startReviewTimer('dt-timer');
+            renderDictationQuestion();
+            speakDictationWord(1.0);
+        }
+    });
+};
+
+window.speakDictationWord = function(rate = 1.0) {
+    const w = state.dtState.queue[state.dtState.currentIndex];
+    if (!w) return;
+    speakWord(w, rate);
+    const wave = document.getElementById('dt-audio-wave');
+    if (wave) {
+        wave.classList.add('is-speaking');
+        setTimeout(() => wave.classList.remove('is-speaking'), rate < 0.9 ? 1600 : 1100);
+    }
+};
+
+window.toggleDictationMeaning = function() {
+    if (!state.dtState.started) return;
+    state.dtState.showMeaning = !state.dtState.showMeaning;
+    const w = state.dtState.queue[state.dtState.currentIndex];
+    const box = document.getElementById('dt-meaning-hint');
+    if (box && w) {
+        box.textContent = state.dtState.showMeaning ? `Nghĩa: ${w.vi}${w.pos ? ` (${w.pos})` : ''}` : '';
+        box.classList.toggle('hidden', !state.dtState.showMeaning);
+    }
+};
+
+window.toggleDictationBlanks = function() {
+    if (!state.dtState.started) return;
+    state.dtState.showBlanks = !state.dtState.showBlanks;
+    const w = state.dtState.queue[state.dtState.currentIndex];
+    const box = document.getElementById('dt-blanks-hint');
+    if (box && w) {
+        const pattern = String(w.en || '').split('').map((ch, i) => {
+            if (ch === ' ') return '   ';
+            if (i === 0) return ch;
+            return '_';
+        }).join(' ');
+        box.textContent = state.dtState.showBlanks ? `Gợi ý (${w.en.length} ký tự): ${pattern}` : '';
+        box.classList.toggle('hidden', !state.dtState.showBlanks);
+    }
+};
+
+export function renderDictationQuestion() {
+    clearDictationAutoNextTimer();
+    const total = state.dtState.queue.length;
+    document.getElementById('dt-total-num').textContent = total;
+    document.getElementById('dt-score-num').textContent = state.dtState.score;
+
+    const inp = document.getElementById('dt-word-input');
+    const fb = document.getElementById('dt-feedback');
+    const submitBtn = document.getElementById('dt-submit-btn');
+    const nextBtn = document.getElementById('dt-next-btn');
+    const meaningEl = document.getElementById('dt-meaning-hint');
+    const blanksEl = document.getElementById('dt-blanks-hint');
+
+    fb.classList.add('hidden');
+    nextBtn.classList.add('hidden');
+    if (meaningEl) { meaningEl.classList.add('hidden'); meaningEl.textContent = ''; }
+    if (blanksEl) { blanksEl.classList.add('hidden'); blanksEl.textContent = ''; }
+    state.dtState.showMeaning = false;
+    state.dtState.showBlanks = false;
+
+    if (!state.dtState.started) {
+        document.getElementById('dt-current-num').textContent = 0;
+        document.getElementById('dt-progress-bar').style.width = '0%';
+        inp.value = '';
+        inp.disabled = true;
+        submitBtn.disabled = true;
+        submitBtn.classList.remove('hidden');
+        return;
+    }
+
+    document.getElementById('dt-current-num').textContent = state.dtState.currentIndex + 1;
+    document.getElementById('dt-progress-bar').style.width = `${Math.round((state.dtState.currentIndex / total) * 100)}%`;
+
+    inp.value = '';
+    inp.disabled = false;
+    inp.className = 'w-full px-4 py-3.5 rounded-2xl border-2 border-slate-200 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/15 outline-none text-lg font-bold font-mono text-center tracking-wide transition-all';
+    inp.focus();
+
+    submitBtn.disabled = false;
+    submitBtn.classList.remove('hidden');
+    state.dtState.answered = false;
+}
+
+window.handleDictationSubmit = function(e) {
+    e.preventDefault();
+    if (!state.dtState.started || state.dtState.answered) return;
+    const inp = document.getElementById('dt-word-input');
+    const userAns = normalizeAnswer(inp.value);
+    if (!userAns) {
+        speakDictationWord(1.0);
+        return;
+    }
+
+    const w = state.dtState.queue[state.dtState.currentIndex];
+    const expectedNorm = normalizeAnswer(w.en);
+    const isCorrect = userAns === expectedNorm;
+
+    state.dtState.answered = true;
+    inp.disabled = true;
+
+    const fb = document.getElementById('dt-feedback');
+    fb.classList.remove('hidden');
+
+    if (isCorrect) {
+        state.dtState.score++;
+        playSfx('correct');
+        document.getElementById('dt-score-num').textContent = state.dtState.score;
+        inp.classList.add('border-emerald-500', 'bg-emerald-50/50', 'text-emerald-800');
+        fb.className = 'p-4 rounded-2xl text-sm bg-emerald-50 text-emerald-800 border border-emerald-200 space-y-1';
+        fb.innerHTML = `
+            <div class="font-extrabold"><i class="fa-solid fa-circle-check text-emerald-600 mr-1.5"></i>Chính xác hoàn toàn!</div>
+            <div><b class="text-slate-900">${escapeHtml(w.en)}</b> ${w.phonetic ? `<span class="font-mono text-xs text-brand-700 ml-1">${escapeHtml(w.phonetic)}</span>` : ''} — ${escapeHtml(w.vi)}</div>
+        `;
+    } else {
+        playSfx('wrong');
+        state.dtState.wrongWords.push(w);
+        inp.classList.add('border-rose-500', 'bg-rose-50/50', 'text-rose-800');
+        const diff = buildCharDiffHtml(inp.value, w.en);
+        fb.className = 'p-4 rounded-2xl text-sm bg-rose-50 text-rose-800 border border-rose-200 space-y-2 text-left';
+        fb.innerHTML = `
+            <div class="font-extrabold"><i class="fa-solid fa-circle-xmark text-rose-600 mr-1.5"></i>Chưa khớp chính tả!</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                <div class="p-2.5 rounded-xl bg-white border border-rose-200/80">
+                    <div class="text-[10px] font-bold uppercase text-slate-400 mb-0.5">Bạn đã gõ:</div>
+                    <div class="font-mono text-sm font-bold tracking-wider">${diff.userHtml}</div>
+                </div>
+                <div class="p-2.5 rounded-xl bg-white border border-emerald-200/80">
+                    <div class="text-[10px] font-bold uppercase text-emerald-600 mb-0.5">Đáp án chuẩn:</div>
+                    <div class="font-mono text-sm font-bold tracking-wider">${diff.targetHtml}</div>
+                </div>
+            </div>
+            <div class="text-xs text-slate-700">Nghĩa: <b>${escapeHtml(w.vi)}</b> ${w.phonetic ? `<span class="font-mono text-brand-600 ml-1">${escapeHtml(w.phonetic)}</span>` : ''}</div>
+        `;
+    }
+
+    document.getElementById('dt-submit-btn').classList.add('hidden');
+    const nextBtn = document.getElementById('dt-next-btn');
+    nextBtn.classList.remove('hidden');
+    nextBtn.innerHTML = state.dtState.currentIndex >= state.dtState.queue.length - 1
+        ? 'Xem kết quả <i class="fa-solid fa-flag-checkered ml-1.5"></i>'
+        : 'Từ tiếp theo <i class="fa-solid fa-arrow-right ml-1.5"></i>';
+    nextBtn.focus();
+};
+
+window.nextDictationQuestion = function() {
+    clearDictationAutoNextTimer();
+    if (state.dtState.currentIndex < state.dtState.queue.length - 1) {
+        state.dtState.currentIndex++;
+        renderDictationQuestion();
+        speakDictationWord(1.0);
+    } else {
+        const durationSec = stopReviewTimer();
+        const total = state.dtState.queue.length;
+        const acc = total > 0 ? Math.round((state.dtState.score / total) * 100) : 0;
+        const points = computeReviewPoints(state.dtState.score, total, durationSec);
+        playSfx('victory', acc >= 80 ? 'high' : 'normal');
+
+        recordReviewHistory('Nghe chép chính tả', state.dtState.score, total, state.dtState.wrongWords, {
+            durationSec,
+            points,
+            modeKey: 'dictation',
+            isFullRun: state.dtState.isFullRun !== false,
+            topicTitle: state.dtState.topicTitle
+        }).then((savedEntry) => {
+            if (!state.dtState.isVirtualNotebook) {
+                window.renderInlineTopicLeaderboard?.('dt-leaderboard-box', currentTopicId, 'dictation', savedEntry);
+            } else {
+                const lb = document.getElementById('dt-leaderboard-box');
+                if (lb) lb.innerHTML = '';
+            }
+        });
+
+        document.getElementById('dt-progress-bar').style.width = '100%';
+        document.getElementById('dt-card-container').classList.add('hidden');
+        document.getElementById('dt-summary-container').classList.remove('hidden');
+        document.getElementById('dt-summary-msg').textContent = `Bạn đã nghe và chép chính xác ${state.dtState.score}/${total} từ tiếng Anh!`;
+        document.getElementById('dt-sum-acc').textContent = acc + '%';
+        document.getElementById('dt-sum-time').textContent = formatDurationShort(durationSec);
+        document.getElementById('dt-sum-points').textContent = points.toLocaleString('vi-VN') + ' đ';
+
+        const wrongSec = document.getElementById('dt-wrong-section');
+        const retryBtn = document.getElementById('dt-retry-wrong-btn');
+        if (state.dtState.wrongWords.length > 0) {
+            wrongSec.classList.remove('hidden');
+            retryBtn.classList.remove('hidden');
+            document.getElementById('dt-wrong-list').innerHTML = state.dtState.wrongWords.map(w => `
+                <div class="p-3 rounded-xl bg-rose-50/70 border border-rose-100 flex items-center justify-between text-sm">
+                    <div>
+                        <span class="font-bold text-slate-900">${escapeHtml(w.en)}</span>
+                        <span class="text-slate-400 mx-1.5">—</span>
+                        <span class="text-slate-700">${escapeHtml(w.vi)}</span>
+                    </div>
+                    <button type="button" onclick="speakText('${escapeJs(w.en)}', 0.72)" class="text-sky-600 hover:text-sky-700 px-2 py-1 rounded-lg bg-white border border-sky-200 text-xs font-bold">
+                        <i class="fa-solid fa-volume-high mr-1"></i>Nghe chậm
+                    </button>
+                </div>
+            `).join('');
+        } else {
+            wrongSec.classList.add('hidden');
+            retryBtn.classList.add('hidden');
+        }
+    }
+};
+
+window.retryWrongDictationWords = function() {
+    if (state.dtState.wrongWords.length > 0) {
+        startDictationMode(currentTopicId, [...state.dtState.wrongWords], state.dtState.topicTitle);
+    }
+};
+
+// ============================================================
+// 9G. KIỂM TRA PHÁT ÂM BẰNG MICRO (WEB SPEECH API + PHONETIC ENGINE + INTRO 5-1)
+// ============================================================
+let activeSpeechRec = null;
+let micStartDelayTimer = null;
+let quickMicWordObj = null;
+
+export function getSpeechRecognitionCtor() {
+    return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+}
+
+export function getSpeechGrammarListCtor() {
+    return window.SpeechGrammarList || window.webkitSpeechGrammarList || null;
+}
+
+const DIGIT_TO_EN_WORD = {
+    '0': 'zero', '1': 'one', '2': 'two', '3': 'three', '4': 'four',
+    '5': 'five', '6': 'six', '7': 'seven', '8': 'eight', '9': 'nine',
+    '10': 'ten', '11': 'eleven', '12': 'twelve', '13': 'thirteen', '14': 'fourteen',
+    '15': 'fifteen', '16': 'sixteen', '17': 'seventeen', '18': 'eighteen', '19': 'nineteen',
+    '20': 'twenty', '30': 'thirty', '40': 'forty', '50': 'fifty',
+    '60': 'sixty', '70': 'seventy', '80': 'eighty', '90': 'ninety',
+    '100': 'hundred', '1000': 'thousand',
+    '1st': 'first', '2nd': 'second', '3rd': 'third', '4th': 'fourth', '5th': 'fifth',
+    '6th': 'sixth', '7th': 'seventh', '8th': 'eighth', '9th': 'ninth', '10th': 'tenth'
+};
+
+// Nhóm từ đồng âm tiếng Anh phổ biến (Web Speech API rất hay trả về từ đồng âm khi đọc từ đơn)
+const HOMOPHONE_GROUPS = [
+    ['right', 'write', 'rite', 'wright'],
+    ['know', 'no'],
+    ['knew', 'new', 'gnu'],
+    ['see', 'sea'],
+    ['two', 'to', 'too'],
+    ['buy', 'by', 'bye'],
+    ['eight', 'ate'],
+    ['for', 'four', 'fore'],
+    ['one', 'won'],
+    ['hour', 'our'],
+    ['wait', 'weight'],
+    ['meet', 'meat'],
+    ['peace', 'piece'],
+    ['whole', 'hole'],
+    ['week', 'weak'],
+    ['son', 'sun'],
+    ['flower', 'flour'],
+    ['weather', 'whether'],
+    ['knight', 'night'],
+    ['hear', 'here'],
+    ['there', 'their', 'theyre'],
+    ['where', 'wear', 'ware'],
+    ['read', 'red', 'reed'],
+    ['break', 'brake'],
+    ['mail', 'male'],
+    ['tail', 'tale'],
+    ['pair', 'pear', 'pare'],
+    ['plain', 'plane'],
+    ['steal', 'steel'],
+    ['blue', 'blew'],
+    ['threw', 'through', 'thru'],
+    ['wood', 'would'],
+    ['road', 'rode'],
+    ['sail', 'sale'],
+    ['dear', 'deer'],
+    ['bear', 'bare'],
+    ['fair', 'fare'],
+    ['hair', 'hare'],
+    ['stare', 'stair'],
+    ['eye', 'i'],
+    ['be', 'bee'],
+    ['hi', 'high'],
+    ['sum', 'some'],
+    ['way', 'weigh'],
+    ['made', 'maid'],
+    ['main', 'mane'],
+    ['rain', 'reign', 'rein'],
+    ['waste', 'waist'],
+    ['scene', 'seen'],
+    ['sent', 'cent', 'scent'],
+    ['cell', 'sell'],
+    ['die', 'dye'],
+    ['flu', 'flew'],
+    ['heal', 'heel'],
+    ['idle', 'idol'],
+    ['loan', 'lone'],
+    ['morning', 'mourning'],
+    ['none', 'nun'],
+    ['pail', 'pale'],
+    ['pause', 'paws'],
+    ['pray', 'prey'],
+    ['principal', 'principle'],
+    ['profit', 'prophet'],
+    ['role', 'roll'],
+    ['root', 'route'],
+    ['sight', 'site', 'cite'],
+    ['sole', 'soul'],
+    ['stationary', 'stationery'],
+    ['suite', 'sweet'],
+    ['toe', 'tow'],
+    ['vain', 'vein', 'vane'],
+    ['warn', 'worn'],
+    ['your', 'youre'],
+    ['its', 'it is'],
+    ['dessert', 'desert']
+];
+
+const HOMOPHONE_CANON_MAP = new Map();
+HOMOPHONE_GROUPS.forEach((grp, gIdx) => {
+    const canon = `h${gIdx}`;
+    grp.forEach(w => HOMOPHONE_CANON_MAP.set(w, canon));
+});
+
+export function cleanSpeechString(str) {
+    const raw = String(str || '')
+        .toLowerCase()
+        .replace(/[\u2018\u2019']/g, '')
+        .replace(/[^a-z0-9\s-]/g, ' ')
+        .replace(/[-]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (!raw) return '';
+    return raw.split(' ').map(tok => DIGIT_TO_EN_WORD[tok] || tok).join(' ');
+}
+
+export function extractTargetVariants(rawTarget) {
+    // Bỏ ghi chú trong ngoặc (...) và phiên âm /.../ trước khi tách các biến thể ngăn bằng / hoặc ;
+    const stripped = String(rawTarget || '')
+        .replace(/\([^)]*\)/g, ' ')
+        .replace(/\/[^/\s]+\//g, ' ')
+        .trim();
+    const parts = stripped
+        .split(/\s*[;/]\s*/)
+        .map(p => cleanSpeechString(p))
+        .filter(Boolean);
+    const fullClean = cleanSpeechString(stripped);
+    if (fullClean && !parts.includes(fullClean)) parts.unshift(fullClean);
+    return parts.length > 0 ? parts : (cleanSpeechString(rawTarget) ? [cleanSpeechString(rawTarget)] : []);
+}
+
+export function englishPhoneticToken(word) {
+    const w = String(word || '').toLowerCase().replace(/[^a-z]/g, '');
+    if (!w) return '';
+    if (HOMOPHONE_CANON_MAP.has(w)) return HOMOPHONE_CANON_MAP.get(w);
+
+    let s = w;
+    // Chuẩn hóa phụ âm câm & cụm chữ phát âm giống nhau trong tiếng Anh
+    s = s.replace(/^(kn|gn|pn|ae|wr)/, m => (m === 'wr' ? 'r' : m.slice(1)));
+    s = s.replace(/^wh/, 'w');
+    s = s.replace(/^x/, 's');
+    s = s.replace(/mb$/, 'm');
+    s = s.replace(/ght/g, 't');
+    s = s.replace(/igh/g, 'i');
+    s = s.replace(/ph/g, 'f');
+    s = s.replace(/ck/g, 'k');
+    s = s.replace(/qu/g, 'kw');
+    s = s.replace(/(tion|sion|cian)/g, 'Xn');
+    s = s.replace(/(sh|ch|tch)/g, 'X');
+    s = s.replace(/th/g, '0');
+    s = s.replace(/dge/g, 'j');
+    s = s.replace(/c(?=[eiy])/g, 's');
+    s = s.replace(/c/g, 'k');
+    s = s.replace(/q/g, 'k');
+    s = s.replace(/gh(?=[aeiou])/g, 'g');
+    s = s.replace(/gh/g, '');
+    s = s.replace(/z/g, 's');
+    s = s.replace(/v/g, 'f');
+    // Bỏ e câm cuối từ (nếu từ > 3 chữ cái)
+    if (s.length > 3 && s.endsWith('e') && !s.endsWith('ee')) {
+        s = s.slice(0, -1);
+    }
+    // Gom cụm nguyên âm & phụ âm lặp
+    s = s.replace(/[aeiouy]+/g, 'a');
+    s = s.replace(/(.)\1+/g, '$1');
+    return s;
+}
+
+export function englishPhoneticPhrase(cleanPhrase) {
+    return String(cleanPhrase || '')
+        .split(' ')
+        .filter(Boolean)
+        .map(englishPhoneticToken)
+        .join(' ');
+}
+
+export function levenshteinDistance(a, b) {
+    const m = a.length;
+    const n = b.length;
+    if (m === 0) return n;
+    if (n === 0) return m;
+    const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+    for (let i = 0; i <= m; i++) dp[i][0] = i;
+    for (let j = 0; j <= n; j++) dp[0][j] = j;
+    for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+            dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+        }
+    }
+    return dp[m][n];
+}
+
+function pairSimilarityScore(candClean, targetClean) {
+    if (!candClean || !targetClean) return 0;
+    if (candClean === targetClean) return 100;
+
+    // 1. So khớp theo âm vị + nhóm từ đồng âm
+    const candPh = englishPhoneticPhrase(candClean);
+    const targPh = englishPhoneticPhrase(targetClean);
+    if (candPh && targPh && candPh === targPh) return 98;
+
+    // 2. So khớp khoảng cách ký tự chuẩn
+    const dist = levenshteinDistance(candClean, targetClean);
+    const maxL = Math.max(candClean.length, targetClean.length);
+    const textSim = Math.max(0, Math.round((1 - dist / maxL) * 100));
+
+    // 3. So khớp khoảng cách âm vị (đỡ bị phạt nặng khi sai chính tả nhưng đọc gần giống)
+    let phonSim = 0;
+    if (candPh && targPh) {
+        const pDist = levenshteinDistance(candPh, targPh);
+        const pMax = Math.max(candPh.length, targPh.length);
+        phonSim = Math.max(0, Math.round((1 - pDist / pMax) * 94));
+    }
+
+    // 4. Bỏ qua hậu tố nhỏ (VD: đọc "schedule" mà máy nghe thành "schedules")
+    let stemBonus = 0;
+    if (candClean === targetClean + 's' || candClean === targetClean + 'es' || candClean === targetClean + 'ed' ||
+        targetClean === candClean + 's' || targetClean === candClean + 'es') {
+        stemBonus = 92;
+    }
+
+    return Math.max(textSim, phonSim, stemBonus);
+}
+
+export function scorePronunciationMatch(alternatives, targetWord) {
+    const targetVariants = extractTargetVariants(targetWord);
+    if (targetVariants.length === 0) return { score: 0, bestTranscript: '', passed: false, alternatives: [] };
+
+    const uniqueAlts = Array.from(new Set(
+        (alternatives || []).map(a => String(a || '').trim()).filter(Boolean)
+    ));
+
+    let bestScore = 0;
+    let bestTranscript = uniqueAlts[0] || '';
+
+    for (const raw of uniqueAlts) {
+        const cleaned = cleanSpeechString(raw);
+        if (!cleaned) continue;
+        const candTokens = cleaned.split(' ').filter(Boolean);
+
+        for (const targetClean of targetVariants) {
+            const targTokens = targetClean.split(' ').filter(Boolean);
+            let sc = pairSimilarityScore(cleaned, targetClean);
+
+            // Nếu máy nghe thừa từ đệm xung quanh (VD: "uh appreciate" hoặc "the schedule") -> trượt cửa sổ lấy cụm khớp nhất
+            if (candTokens.length > targTokens.length) {
+                const winSize = targTokens.length;
+                for (let start = 0; start <= candTokens.length - winSize; start++) {
+                    const sub = candTokens.slice(start, start + winSize).join(' ');
+                    const subSc = Math.min(97, pairSimilarityScore(sub, targetClean));
+                    if (subSc > sc) sc = subSc;
+                }
+            }
+
+            if (sc > bestScore) {
+                bestScore = sc;
+                bestTranscript = raw;
+            }
+        }
+    }
+
+    return {
+        score: bestScore,
+        bestTranscript,
+        passed: bestScore >= 70,
+        alternatives: uniqueAlts.slice(0, 4)
+    };
+}
+
+export function stopPronunciationMic(keepResult = false) {
+    clearTimeout(micStartDelayTimer);
+    micStartDelayTimer = null;
+    if (activeSpeechRec) {
+        try {
+            if (!keepResult) activeSpeechRec.onend = null;
+            activeSpeechRec.abort();
+        } catch (e) {}
+        activeSpeechRec = null;
+    }
+    if (state.prState) state.prState.listening = false;
+    document.getElementById('pr-mic-btn')?.classList.remove('is-listening');
+    document.getElementById('qm-mic-btn')?.classList.remove('is-listening');
+    window.setChillMusicMicMute?.(false);
+}
+
+window.setPronunciationAccent = function(lang) {
+    setSpeechAccent(lang);
+    showToast(lang === 'en-GB' ? 'Đã chuyển sang giọng Anh - Anh (en-GB)' : 'Đã chuyển sang giọng Anh - Mỹ (en-US)', 'info');
+};
+
+window.startPronunciationMode = function(topicId, customWords = null, customTitle = null) {
+    const isVirtual = topicId === '__wrong_notebook__';
+    const topic = isVirtual ? null : state.appTopics.find(t => t.id === topicId);
+    const sourceWords = customWords || topic?.words || [];
+    if ((!topic && !isVirtual) || sourceWords.length === 0) {
+        showToast('Chủ đề này chưa có từ vựng để luyện phát âm!', 'error');
+        return;
+    }
+
+    stopPronunciationMic();
+    window.currentTopicId = topicId;
+    const displayTitle = customTitle || (topic ? topic.title : 'Sổ tay Từ hay sai');
+    document.getElementById('pr-topic-title').textContent = displayTitle;
+
+    state.prState = {
+        queue: [...sourceWords],
+        sourceAll: [...sourceWords],
+        started: false,
+        currentIndex: 0,
+        score: 0,
+        wrongWords: [],
+        listening: false,
+        results: {},
+        isFullRun: !customWords && !isVirtual,
+        topicTitle: displayTitle,
+        isVirtualNotebook: isVirtual
+    };
+
+    document.getElementById('pr-card-container')?.classList.remove('hidden');
+    document.getElementById('pr-summary-container')?.classList.add('hidden');
+    navigateTo('pronunciation');
+    updateSfxUI();
+    setSpeechAccent(state.speechAccent || 'en-US');
+    resetReviewTimerUI('pr-timer');
+    renderPronunciationQuestion();
+    beginPronunciationSession(Boolean(customWords));
+};
+
+window.beginPronunciationSession = function(isRetry = false) {
+    const base = state.prState.sourceAll || [];
+    if (base.length === 0) return;
+    stopPronunciationMic();
+
+    state.prState.queue = [...base].sort(() => Math.random() - 0.5);
+    state.prState.started = false;
+    state.prState.currentIndex = 0;
+    state.prState.score = 0;
+    state.prState.wrongWords = [];
+    state.prState.listening = false;
+    state.prState.results = {};
+
+    document.getElementById('pr-card-container')?.classList.remove('hidden');
+    document.getElementById('pr-summary-container')?.classList.add('hidden');
+    resetReviewTimerUI('pr-timer');
+    renderPronunciationQuestion();
+
+    runReviewCountdownIntro({
+        modeLabel: `Luyện phát âm Micro${isRetry ? ' · Ôn từ chưa đạt' : ''} · ${state.prState.queue.length} từ`,
+        topicTitle: state.prState.topicTitle || 'Luyện phát âm',
+        onComplete: () => {
+            if (state.currentView !== 'pronunciation') return;
+            state.prState.started = true;
+            startReviewTimer('pr-timer');
+            renderPronunciationQuestion();
+        }
+    });
+};
+
+export function renderPronunciationQuestion() {
+    stopPronunciationMic();
+    const pr = state.prState;
+    const total = pr.queue.length;
+    if (total === 0) return;
+
+    const micBtn = document.getElementById('pr-mic-btn');
+    const nextBtn = document.getElementById('pr-next-btn');
+    const resBox = document.getElementById('pr-result-box');
+    const statusEl = document.getElementById('pr-mic-status');
+    const hasSupport = Boolean(getSpeechRecognitionCtor());
+
+    document.getElementById('pr-total-num').textContent = total;
+    document.getElementById('pr-score-num').textContent = pr.score;
+    setSpeechAccent(state.speechAccent || 'en-US');
+
+    if (!pr.started) {
+        document.getElementById('pr-current-num').textContent = 0;
+        document.getElementById('pr-progress-bar').style.width = '0%';
+        document.getElementById('pr-word-display').textContent = 'Đang chuẩn bị...';
+        document.getElementById('pr-phonetic-display')?.classList.add('hidden');
+        document.getElementById('pr-pos-badge')?.classList.add('hidden');
+        document.getElementById('pr-meaning-display').textContent = '';
+        if (micBtn) micBtn.disabled = true;
+        if (nextBtn) nextBtn.disabled = true;
+        if (resBox) resBox.classList.add('hidden');
+        if (statusEl) statusEl.textContent = 'Sẵn sàng đọc to khi đếm ngược kết thúc...';
+        return;
+    }
+
+    const w = pr.queue[pr.currentIndex];
+    const res = pr.results[pr.currentIndex] || null;
+
+    if (micBtn) micBtn.disabled = false;
+    if (nextBtn) nextBtn.disabled = false;
+
+    document.getElementById('pr-current-num').textContent = pr.currentIndex + 1;
+    document.getElementById('pr-progress-bar').style.width = `${Math.round((pr.currentIndex / total) * 100)}%`;
+
+    document.getElementById('pr-word-display').textContent = w.en || '';
+    const phonEl = document.getElementById('pr-phonetic-display');
+    if (phonEl) {
+        phonEl.textContent = w.phonetic || '';
+        phonEl.classList.toggle('hidden', !w.phonetic);
+    }
+    const posEl = document.getElementById('pr-pos-badge');
+    if (posEl) {
+        posEl.textContent = w.pos || '';
+        posEl.classList.toggle('hidden', !w.pos);
+    }
+    document.getElementById('pr-meaning-display').textContent = w.vi || '';
+
+    const warnEl = document.getElementById('pr-browser-warning');
+    if (warnEl) warnEl.classList.toggle('hidden', hasSupport);
+
+    if (statusEl) {
+        statusEl.textContent = hasSupport
+            ? 'Bấm nút Micro (nhạc nền sẽ tự tạm tắt để thu âm rõ) rồi đọc to từ tiếng Anh'
+            : 'Trình duyệt hiện tại chưa hỗ trợ nhận diện giọng nói (hãy dùng Chrome / Edge / Safari).';
+    }
+
+    if (res && resBox) {
+        const cls = res.score >= 90
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            : (res.score >= 70 ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-rose-50 border-rose-200 text-rose-800');
+        const label = res.score >= 90 ? 'Phát âm rất chuẩn!' : (res.score >= 70 ? 'Đạt chuẩn, tốt lắm!' : 'Chưa khớp lắm — hãy bấm Nghe mẫu rồi đọc lại nhé!');
+        resBox.className = `p-4 rounded-2xl border text-sm space-y-1.5 ${cls}`;
+        resBox.classList.remove('hidden');
+        resBox.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+                <span class="font-extrabold"><i class="fa-solid ${res.passed ? 'fa-circle-check' : 'fa-rotate-right'} mr-1.5"></i>${label}</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-white/80 font-mono font-black text-xs">${res.score}%</span>
+            </div>
+            <div class="text-xs opacity-90">Hệ thống nghe được: <b>“${escapeHtml(res.bestTranscript || '...')}”</b></div>
+            ${!res.passed ? `<div class="text-[11px] opacity-80">Mẹo: Nói gần micro, phát âm rõ trọng âm & âm cuối, hoặc thử đổi sang giọng Mỹ / Anh ở trên.</div>` : ''}
+        `;
+    } else if (resBox) {
+        resBox.classList.add('hidden');
+    }
+
+    if (nextBtn) {
+        nextBtn.innerHTML = pr.currentIndex >= total - 1
+            ? 'Hoàn thành <i class="fa-solid fa-flag-checkered ml-1.5"></i>'
+            : 'Từ tiếp theo <i class="fa-solid fa-arrow-right ml-1.5"></i>';
+    }
+}
+
+window.speakPronunciationSample = function(rate = 1.0) {
+    const w = state.prState.queue[state.prState.currentIndex];
+    if (w) speakWord(w, rate);
+};
+
+function createConfiguredRecognizer(targetWordText) {
+    const SR = getSpeechRecognitionCtor();
+    if (!SR) return null;
+    const rec = new SR();
+    rec.lang = state.speechAccent || 'en-US';
+    rec.interimResults = true;
+    rec.maxAlternatives = 10;
+    rec.continuous = false;
+
+    // Gợi ý từ mục tiêu qua SpeechGrammarList nếu trình duyệt hỗ trợ
+    try {
+        const SGL = getSpeechGrammarListCtor();
+        if (SGL) {
+            const variants = extractTargetVariants(targetWordText);
+            if (variants.length > 0) {
+                const grammar = `#JSGF V1.0; grammar vocab; public <word> = ${variants.join(' | ')};`;
+                const list = new SGL();
+                list.addFromString(grammar, 1);
+                rec.grammars = list;
+            }
+        }
+    } catch (e) {}
+    return rec;
+}
+
+window.togglePronunciationMic = function() {
+    if (!state.prState.started) return;
+    const SR = getSpeechRecognitionCtor();
+    if (!SR) {
+        showToast('Trình duyệt của bạn chưa hỗ trợ nhận diện giọng nói. Hãy mở bằng Chrome hoặc Edge!', 'error');
+        return;
+    }
+
+    // Nếu đang nghe mà bấm lại nút Micro -> dừng gọn để chấm ngay những gì vừa nói
+    if (state.prState.listening && activeSpeechRec) {
+        try { activeSpeechRec.stop(); } catch (e) { stopPronunciationMic(); }
+        return;
+    }
+
+    const w = state.prState.queue[state.prState.currentIndex];
+    if (!w) return;
+
+    // Tắt hẳn mọi âm thanh phát mẫu & nhạc nền Chill trước khi mở Micro để chống vọng âm
+    stopAllSpeechAudio();
+    window.setChillMusicMicMute?.(true);
+
+    const statusEl = document.getElementById('pr-mic-status');
+    document.getElementById('pr-mic-btn')?.classList.add('is-listening');
+    state.prState.listening = true;
+    if (statusEl) statusEl.innerHTML = '<span class="text-rose-600 font-bold"><i class="fa-solid fa-wave-square mr-1 animate-pulse"></i>Đang lắng nghe... hãy đọc rõ từ tiếng Anh!</span>';
+
+    clearTimeout(micStartDelayTimer);
+    micStartDelayTimer = setTimeout(() => {
+        if (!state.prState.listening || state.currentView !== 'pronunciation') {
+            window.setChillMusicMicMute?.(false);
+            return;
+        }
+        try {
+            const rec = createConfiguredRecognizer(w.en);
+            activeSpeechRec = rec;
+
+            let gotFinal = false;
+            let lastInterimAlts = [];
+            let hadError = false;
+
+            const finalizeWithAlts = (altsList) => {
+                if (gotFinal) return;
+                gotFinal = true;
+                const scored = scorePronunciationMatch(altsList, w.en);
+                const prev = state.prState.results[state.prState.currentIndex];
+                const wasPassed = Boolean(prev?.passed);
+                state.prState.results[state.prState.currentIndex] = scored;
+
+                if (scored.passed && !wasPassed) {
+                    state.prState.score++;
+                }
+                stopPronunciationMic();
+                playSfx(scored.passed ? 'correct' : 'wrong');
+                recordStudyActivity(1);
+                renderPronunciationQuestion();
+            };
+
+            rec.onresult = (event) => {
+                const allAlts = [];
+                let isFinalChunk = false;
+                for (let rIdx = event.resultIndex; rIdx < event.results.length; rIdx++) {
+                    const resObj = event.results[rIdx];
+                    if (resObj.isFinal) isFinalChunk = true;
+                    for (let i = 0; i < resObj.length; i++) {
+                        if (resObj[i].transcript) allAlts.push(resObj[i].transcript);
+                    }
+                }
+                if (allAlts.length > 0) {
+                    lastInterimAlts = Array.from(new Set([...allAlts, ...lastInterimAlts]));
+                }
+                if (!isFinalChunk) {
+                    if (statusEl) statusEl.innerHTML = `<span class="text-brand-600 font-semibold">Đang nghe: “${escapeHtml(allAlts[0] || '')}”...</span>`;
+                    // Nếu bản tạm đã khớp 100% -> chốt ngay siêu nhạy!
+                    const quickCheck = scorePronunciationMatch(allAlts, w.en);
+                    if (quickCheck.score >= 95) {
+                        finalizeWithAlts(allAlts);
+                    }
+                    return;
+                }
+                finalizeWithAlts(lastInterimAlts.length > 0 ? lastInterimAlts : allAlts);
+            };
+
+            rec.onerror = (ev) => {
+                if (ev.error === 'aborted' && gotFinal) return;
+                hadError = true;
+                if (lastInterimAlts.length > 0 && (ev.error === 'no-speech' || ev.error === 'aborted')) {
+                    finalizeWithAlts(lastInterimAlts);
+                    return;
+                }
+                stopPronunciationMic();
+                const msgMap = {
+                    'not-allowed': 'Bạn chưa cấp quyền Micro cho trình duyệt!',
+                    'no-speech': 'Không nghe thấy giọng nói nào, hãy bấm Micro và đọc to hơn nhé.',
+                    'audio-capture': 'Không tìm thấy Micro trên thiết bị của bạn.',
+                    'network': 'Mất kết nối mạng tới dịch vụ nhận diện giọng nói.'
+                };
+                const msg = msgMap[ev.error] || `Lỗi nhận diện giọng nói (${ev.error}). Hãy thử lại!`;
+                if (statusEl) statusEl.textContent = msg;
+                if (ev.error !== 'aborted') showToast(msg, 'error');
+            };
+
+            rec.onend = () => {
+                if (!gotFinal && !hadError && lastInterimAlts.length > 0) {
+                    finalizeWithAlts(lastInterimAlts);
+                    return;
+                }
+                state.prState.listening = false;
+                document.getElementById('pr-mic-btn')?.classList.remove('is-listening');
+                activeSpeechRec = null;
+                window.setChillMusicMicMute?.(false);
+                if (!gotFinal && !hadError && statusEl) {
+                    statusEl.textContent = 'Chưa nghe rõ giọng đọc — bấm Micro để thử lại nhé.';
+                }
+            };
+
+            rec.start();
+        } catch (err) {
+            stopPronunciationMic();
+            showToast('Không thể khởi động Micro. Vui lòng kiểm tra quyền Micro của trình duyệt!', 'error');
+        }
+    }, 180);
+};
+
+window.nextPronunciationWord = function() {
+    if (!state.prState.started) return;
+    stopPronunciationMic();
+    const pr = state.prState;
+    const curW = pr.queue[pr.currentIndex];
+    const curRes = pr.results[pr.currentIndex];
+    if (curW && (!curRes || !curRes.passed)) {
+        if (!pr.wrongWords.some(x => x.en === curW.en)) {
+            pr.wrongWords.push(curW);
+        }
+    }
+
+    if (pr.currentIndex < pr.queue.length - 1) {
+        pr.currentIndex++;
+        renderPronunciationQuestion();
+    } else {
+        const durationSec = stopReviewTimer();
+        const total = pr.queue.length;
+        const acc = total > 0 ? Math.round((pr.score / total) * 100) : 0;
+        const points = computeReviewPoints(pr.score, total, durationSec);
+        playSfx('victory', acc >= 80 ? 'high' : 'normal');
+
+        recordReviewHistory('Luyện phát âm Micro', pr.score, total, pr.wrongWords, {
+            durationSec,
+            points,
+            modeKey: 'pronunciation',
+            isFullRun: pr.isFullRun !== false,
+            topicTitle: pr.topicTitle
+        }).then((savedEntry) => {
+            if (!pr.isVirtualNotebook) {
+                window.renderInlineTopicLeaderboard?.('pr-leaderboard-box', currentTopicId, 'pronunciation', savedEntry);
+            } else {
+                const lb = document.getElementById('pr-leaderboard-box');
+                if (lb) lb.innerHTML = '';
+            }
+        });
+
+        document.getElementById('pr-progress-bar').style.width = '100%';
+        document.getElementById('pr-card-container').classList.add('hidden');
+        document.getElementById('pr-summary-container').classList.remove('hidden');
+        document.getElementById('pr-summary-msg').textContent = `Bạn đã phát âm đạt chuẩn ${pr.score}/${total} từ (${acc}%)!`;
+        const accEl = document.getElementById('pr-sum-acc');
+        const timeEl = document.getElementById('pr-sum-time');
+        const ptsEl = document.getElementById('pr-sum-points');
+        if (accEl) accEl.textContent = acc + '%';
+        if (timeEl) timeEl.textContent = formatDurationShort(durationSec);
+        if (ptsEl) ptsEl.textContent = points.toLocaleString('vi-VN') + ' đ';
+
+        const wrongSec = document.getElementById('pr-wrong-section');
+        const retryBtn = document.getElementById('pr-retry-wrong-btn');
+        if (pr.wrongWords.length > 0) {
+            wrongSec.classList.remove('hidden');
+            retryBtn.classList.remove('hidden');
+            document.getElementById('pr-wrong-list').innerHTML = pr.wrongWords.map(w => `
+                <div class="p-3 rounded-xl bg-rose-50/70 border border-rose-100 flex items-center justify-between text-sm">
+                    <div>
+                        <span class="font-bold text-slate-900">${escapeHtml(w.en)}</span>
+                        ${w.phonetic ? `<span class="font-mono text-xs text-brand-600 ml-1">${escapeHtml(w.phonetic)}</span>` : ''}
+                        <span class="text-slate-400 mx-1.5">—</span>
+                        <span class="text-slate-700">${escapeHtml(w.vi)}</span>
+                    </div>
+                    <button type="button" onclick="speakText('${escapeJs(w.en)}', 0.8)" class="text-emerald-600 hover:text-emerald-700 px-2 py-1 rounded-lg bg-white border border-emerald-200 text-xs font-bold">
+                        <i class="fa-solid fa-volume-high mr-1"></i>Nghe mẫu
+                    </button>
+                </div>
+            `).join('');
+        } else {
+            wrongSec.classList.add('hidden');
+            retryBtn.classList.add('hidden');
+        }
+    }
+};
+
+window.retryWrongPronunciationWords = function() {
+    if (state.prState.wrongWords.length > 0) {
+        startPronunciationMode(currentTopicId, [...state.prState.wrongWords], state.prState.topicTitle);
+    }
+};
+
+// ---- Quick Single-Word Pronunciation Check Modal (từ nút Micro trên từng từ vựng) ----
+window.openQuickMicCheck = function(en, vi = '', phonetic = '', audio = '') {
+    stopPronunciationMic();
+    quickMicWordObj = { en, vi, phonetic, audio };
+    document.getElementById('qm-word').textContent = en;
+    const phEl = document.getElementById('qm-phonetic');
+    if (phEl) {
+        phEl.textContent = phonetic;
+        phEl.classList.toggle('hidden', !phonetic);
+    }
+    document.getElementById('qm-meaning').textContent = vi;
+    const statusEl = document.getElementById('qm-status');
+    const hasSupport = Boolean(getSpeechRecognitionCtor());
+    if (statusEl) {
+        statusEl.textContent = hasSupport
+            ? 'Bấm nút Micro rồi đọc to từ tiếng Anh ở trên'
+            : 'Trình duyệt chưa hỗ trợ nhận diện giọng nói (hãy dùng Chrome / Edge / Safari).';
+    }
+    document.getElementById('qm-result')?.classList.add('hidden');
+    setSpeechAccent(state.speechAccent || 'en-US');
+    document.getElementById('quick-mic-modal')?.classList.remove('hidden');
+};
+
+window.closeQuickMicModal = function() {
+    stopPronunciationMic();
+    closeModal('quick-mic-modal');
+};
+
+window.speakQuickMicSample = function(rate = 1.0) {
+    if (quickMicWordObj) speakWord(quickMicWordObj, rate);
+};
+
+window.toggleQuickMicListen = function() {
+    if (!quickMicWordObj) return;
+    const SR = getSpeechRecognitionCtor();
+    if (!SR) {
+        showToast('Trình duyệt chưa hỗ trợ nhận diện giọng nói (hãy dùng Chrome / Edge)!', 'error');
+        return;
+    }
+    if (activeSpeechRec) {
+        try { activeSpeechRec.stop(); } catch (e) { stopPronunciationMic(); }
+        return;
+    }
+
+    stopAllSpeechAudio();
+    window.setChillMusicMicMute?.(true);
+
+    document.getElementById('qm-mic-btn')?.classList.add('is-listening');
+    const statusEl = document.getElementById('qm-status');
+    const resEl = document.getElementById('qm-result');
+    if (statusEl) statusEl.innerHTML = '<span class="text-rose-600 font-bold"><i class="fa-solid fa-wave-square mr-1 animate-pulse"></i>Đang lắng nghe...</span>';
+
+    clearTimeout(micStartDelayTimer);
+    micStartDelayTimer = setTimeout(() => {
+        try {
+            const rec = createConfiguredRecognizer(quickMicWordObj.en);
+            activeSpeechRec = rec;
+            let gotFinal = false;
+            let lastInterimAlts = [];
+
+            const finishQuick = (alts) => {
+                if (gotFinal) return;
+                gotFinal = true;
+                const scored = scorePronunciationMatch(alts, quickMicWordObj.en);
+                stopPronunciationMic();
+                playSfx(scored.passed ? 'correct' : 'wrong');
+                recordStudyActivity(1);
+                if (statusEl) statusEl.textContent = 'Bấm Micro để đọc lại lần nữa';
+                if (resEl) {
+                    const cls = scored.score >= 90
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        : (scored.score >= 70 ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-rose-50 border-rose-200 text-rose-800');
+                    resEl.className = `p-3.5 rounded-2xl border text-xs sm:text-sm space-y-1 ${cls}`;
+                    resEl.classList.remove('hidden');
+                    resEl.innerHTML = `
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-extrabold">${scored.score >= 90 ? 'Chuẩn xác!' : (scored.score >= 70 ? 'Đạt chuẩn!' : 'Thử đọc rõ hơn nhé!')}</span>
+                            <span class="px-2 py-0.5 rounded-full bg-white font-mono font-black text-xs">${scored.score}%</span>
+                        </div>
+                        <div class="text-xs opacity-90">Nghe được: <b>“${escapeHtml(scored.bestTranscript || '...')}”</b></div>
+                    `;
+                }
+            };
+
+            rec.onresult = (event) => {
+                const alts = [];
+                let isFin = false;
+                for (let rIdx = event.resultIndex; rIdx < event.results.length; rIdx++) {
+                    const resObj = event.results[rIdx];
+                    if (resObj.isFinal) isFin = true;
+                    for (let i = 0; i < resObj.length; i++) {
+                        if (resObj[i].transcript) alts.push(resObj[i].transcript);
+                    }
+                }
+                if (alts.length > 0) lastInterimAlts = Array.from(new Set([...alts, ...lastInterimAlts]));
+                if (!isFin) {
+                    if (statusEl) statusEl.textContent = `Đang nghe: “${alts[0] || ''}”...`;
+                    if (scorePronunciationMatch(alts, quickMicWordObj.en).score >= 95) finishQuick(alts);
+                    return;
+                }
+                finishQuick(lastInterimAlts.length > 0 ? lastInterimAlts : alts);
+            };
+
+            rec.onerror = (ev) => {
+                if (ev.error === 'aborted' && gotFinal) return;
+                if (lastInterimAlts.length > 0 && ev.error === 'no-speech') {
+                    finishQuick(lastInterimAlts);
+                    return;
+                }
+                stopPronunciationMic();
+                if (statusEl) statusEl.textContent = ev.error === 'not-allowed' ? 'Bạn chưa cấp quyền Micro!' : 'Chưa nghe rõ, hãy bấm Micro thử lại.';
+            };
+
+            rec.onend = () => {
+                if (!gotFinal && lastInterimAlts.length > 0) {
+                    finishQuick(lastInterimAlts);
+                    return;
+                }
+                document.getElementById('qm-mic-btn')?.classList.remove('is-listening');
+                activeSpeechRec = null;
+                window.setChillMusicMicMute?.(false);
+            };
+
+            rec.start();
+        } catch (err) {
+            stopPronunciationMic();
+            showToast('Không thể bật Micro. Hãy kiểm tra quyền truy cập Micro!', 'error');
+        }
+    }, 180);
+};
 
 window.renderMyTopics = renderMyTopics;
 window.renderCommunityTopics = renderCommunityTopics;

@@ -24,11 +24,17 @@ export const state = {
     appRuleChats: [],
     appRuleChatMeta: {},
     appRuleChatConfig: null,
+    appLockRequests: [],
+    appDeletedUsers: [],
+    appAuditLogs: [],
+    appStudyActivity: {},
+    appMasteredWrongWords: {},
 
     currentUser: null,
     currentView: 'my-topics',
     previousView: 'my-topics',
     currentAdminTab: 'users',
+    currentAdminUsersSubtab: 'active',
     currentAdminFbSubtab: 'topic',
 
     currentAuthorFallbackName: '',
@@ -68,6 +74,33 @@ export const state = {
         answered: false,
         revealedCount: 0
     },
+    dtState: {
+        queue: [],
+        started: false,
+        currentIndex: 0,
+        score: 0,
+        wrongWords: [],
+        answered: false,
+        showMeaning: false,
+        showBlanks: false,
+        isFullRun: true,
+        topicTitle: '',
+        isVirtualNotebook: false
+    },
+    prState: {
+        queue: [],
+        sourceAll: [],
+        started: false,
+        currentIndex: 0,
+        score: 0,
+        wrongWords: [],
+        listening: false,
+        results: {},
+        isFullRun: true,
+        topicTitle: '',
+        isVirtualNotebook: false
+    },
+    speechAccent: 'en-US',
 
     activeRuleId: 'am-tiet',
     activeRuleGroupFilter: 'all',
@@ -93,13 +126,15 @@ let activeAudioPlayer = null;
 
 // ============================================================
 // ROLE & GRANULAR PERMISSION HELPERS (RBAC)
-// 3 quyền tách biệt: accounts (Quản lý tài khoản), moderation (Kiểm duyệt), content (Nội dung)
+// 4 quyền tách biệt: accounts (Quản lý tài khoản), moderation (Kiểm duyệt), content (Nội dung), cskh (CSKH)
 // Chỉ Admin mới có toàn quyền & quyền phân quyền / cắt chức cho tài khoản khác.
+// Chỉ Admin và CSKH mới xem được khu vực Feedback / Hộp thư Hỗ trợ.
 // ============================================================
 export const PERM_META = {
-    accounts:   { label: 'Quản lý tài khoản', short: 'QL tài khoản', icon: 'fa-user-gear',  cls: 'bg-blue-50 text-blue-700 border-blue-200/80' },
-    moderation: { label: 'Kiểm duyệt',        short: 'Kiểm duyệt',   icon: 'fa-gavel',      cls: 'bg-amber-50 text-amber-700 border-amber-200/80' },
-    content:    { label: 'Nội dung',          short: 'Nội dung',     icon: 'fa-book-open',  cls: 'bg-emerald-50 text-emerald-700 border-emerald-200/80' }
+    accounts:   { label: 'Quản lý tài khoản',   short: 'QL tài khoản', icon: 'fa-user-gear',  cls: 'bg-blue-50 text-blue-700 border-blue-200/80' },
+    moderation: { label: 'Kiểm duyệt',          short: 'Kiểm duyệt',   icon: 'fa-gavel',      cls: 'bg-amber-50 text-amber-700 border-amber-200/80' },
+    content:    { label: 'Nội dung',            short: 'Nội dung',     icon: 'fa-book-open',  cls: 'bg-emerald-50 text-emerald-700 border-emerald-200/80' },
+    cskh:       { label: 'Chăm sóc khách hàng', short: 'CSKH',         icon: 'fa-headset',    cls: 'bg-violet-50 text-violet-700 border-violet-200/80' }
 };
 
 export function isAdminUser(user = state.currentUser) {
@@ -110,7 +145,8 @@ export function getUserPerms(user = state.currentUser) {
     return {
         accounts: Boolean(user?.permissions?.accounts),
         moderation: Boolean(user?.permissions?.moderation),
-        content: Boolean(user?.permissions?.content)
+        content: Boolean(user?.permissions?.content),
+        cskh: Boolean(user?.permissions?.cskh)
     };
 }
 
@@ -122,11 +158,30 @@ export function hasPerm(permKey, user = state.currentUser) {
 
 export function hasAnySubPerm(user = state.currentUser) {
     const p = getUserPerms(user);
-    return p.accounts || p.moderation || p.content;
+    return p.accounts || p.moderation || p.content || p.cskh;
+}
+
+export function isPrivilegedUser(user = state.currentUser) {
+    return Boolean(user && (isAdminUser(user) || hasAnySubPerm(user)));
+}
+
+export function canCreateTopics(user = state.currentUser) {
+    return Boolean(user && !isPrivilegedUser(user));
+}
+
+export function canUseFeedbackBubble(user = state.currentUser) {
+    return Boolean(user && !isPrivilegedUser(user));
 }
 
 export function canAccessAdminPanel(user = state.currentUser) {
-    return isAdminUser(user) || hasPerm('accounts', user) || hasPerm('moderation', user) || hasPerm('content', user);
+    return isAdminUser(user) || hasPerm('accounts', user) || hasPerm('moderation', user) || hasPerm('cskh', user);
+}
+
+export function getDefaultHomeView(user = state.currentUser) {
+    if (!user) return 'my-topics';
+    if (canAccessAdminPanel(user)) return 'admin';
+    if (isPrivilegedUser(user)) return 'rules';
+    return 'my-topics';
 }
 
 export function getUserRoleSummaryText(user = state.currentUser) {
@@ -137,6 +192,7 @@ export function getUserRoleSummaryText(user = state.currentUser) {
     if (p.accounts) active.push(PERM_META.accounts.short);
     if (p.moderation) active.push(PERM_META.moderation.short);
     if (p.content) active.push(PERM_META.content.short);
+    if (p.cskh) active.push(PERM_META.cskh.short);
     return active.length > 0 ? active.join(' · ') : 'Học viên';
 }
 
@@ -147,7 +203,7 @@ export function renderUserPermBadgesHtml(user) {
     }
     const p = getUserPerms(user);
     const pills = [];
-    ['accounts', 'moderation', 'content'].forEach(k => {
+    ['accounts', 'moderation', 'content', 'cskh'].forEach(k => {
         if (p[k]) {
             const m = PERM_META[k];
             pills.push(`<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border ${m.cls}"><i class="fa-solid ${m.icon} text-[9px]"></i>${m.label}</span>`);
@@ -173,9 +229,9 @@ export function syncRoleNavigationAndGuards(notifyRevoked = false) {
         let navLbl = 'Quản trị';
         if (!isAdmin) {
             const p = getUserPerms(state.currentUser);
-            if (p.accounts && !p.moderation && !p.content) navLbl = 'Quản lý TK';
-            else if (!p.accounts && p.moderation && !p.content) navLbl = 'Kiểm duyệt';
-            else if (!p.accounts && !p.moderation && p.content) navLbl = 'Góp ý';
+            if (p.accounts && !p.moderation && !p.cskh) navLbl = 'Quản lý TK';
+            else if (!p.accounts && p.moderation && !p.cskh) navLbl = 'Kiểm duyệt';
+            else if (!p.accounts && !p.moderation && p.cskh) navLbl = 'CSKH';
         }
         adminNavDesktop.innerHTML = `<i class="fa-solid fa-shield-halved"></i> ${navLbl}<span id="nav-admin-badge" class="hidden ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-rose-500 text-white">0</span>`;
     }
@@ -184,20 +240,22 @@ export function syncRoleNavigationAndGuards(notifyRevoked = false) {
         let mLbl = 'Quản trị';
         if (!isAdmin) {
             const p = getUserPerms(state.currentUser);
-            if (p.accounts && !p.moderation && !p.content) mLbl = 'Tài khoản';
-            else if (!p.accounts && p.moderation && !p.content) mLbl = 'Kiểm duyệt';
-            else if (!p.accounts && !p.moderation && p.content) mLbl = 'Góp ý';
+            if (p.accounts && !p.moderation && !p.cskh) mLbl = 'Tài khoản';
+            else if (!p.accounts && p.moderation && !p.cskh) mLbl = 'Kiểm duyệt';
+            else if (!p.accounts && !p.moderation && p.cskh) mLbl = 'CSKH';
         }
         adminNavMobile.innerHTML = `<span class="relative inline-flex"><i class="fa-solid fa-shield-halved text-sm"></i><span id="mnav-admin-badge" class="hidden absolute -top-1.5 -right-2.5 min-w-[15px] h-[15px] px-1 rounded-full text-[9px] font-extrabold bg-rose-500 text-white flex items-center justify-center">0</span></span> ${mLbl}`;
     }
+    const allowCreateTopics = canCreateTopics(state.currentUser);
     if (typeof window.updateAdminFeedbackBadge === 'function') window.updateAdminFeedbackBadge();
-    if (myTopicsNavDesktop) myTopicsNavDesktop.classList.toggle('hidden', isAdmin);
-    if (myTopicsNavMobile) myTopicsNavMobile.classList.toggle('hidden', isAdmin);
+    if (typeof window.updateNavbarStreakUI === 'function') window.updateNavbarStreakUI();
+    if (myTopicsNavDesktop) myTopicsNavDesktop.classList.toggle('hidden', !allowCreateTopics);
+    if (myTopicsNavMobile) myTopicsNavMobile.classList.toggle('hidden', !allowCreateTopics);
 
     // Cắt quyền ngay lập tức nếu đang đứng ở trang không còn quyền truy cập
     if (state.currentView === 'admin' && !canPanel) {
         if (notifyRevoked) showToast('Quyền quản trị của bạn đã bị thu hồi.', 'info');
-        window.navigateTo?.('my-topics');
+        window.navigateTo?.(getDefaultHomeView(state.currentUser));
         return;
     }
     if (state.currentView === 'rule-editor' && !hasPerm('content')) {
@@ -205,8 +263,8 @@ export function syncRoleNavigationAndGuards(notifyRevoked = false) {
         window.navigateTo?.('rules');
         return;
     }
-    if (state.currentView === 'my-topics' && isAdmin) {
-        window.navigateTo?.('admin');
+    if (state.currentView === 'my-topics' && !allowCreateTopics) {
+        window.navigateTo?.(getDefaultHomeView(state.currentUser));
         return;
     }
     if (typeof window.updateRuleChatWidgetVisibility === 'function') window.updateRuleChatWidgetVisibility();
@@ -230,7 +288,7 @@ export const SEED_USERS = [
         displayName: 'Minh Anh',
         password: '123456',
         role: 'user',
-        permissions: { accounts: false, moderation: false, content: false },
+        permissions: { accounts: false, moderation: false, content: false, cskh: false },
         locked: false,
         lastIp: 'Chưa ghi nhận',
         createdAt: new Date().toISOString()
@@ -291,6 +349,11 @@ export const LS_KEYS = {
     RULE_CHATS: 'vocaflow_rule_chats_v2',
     RULE_CHAT_META: 'vocaflow_rule_chat_meta_v2',
     RULE_CHAT_CONFIG: 'vocaflow_rule_chat_config_v2',
+    LOCK_REQUESTS: 'vocaflow_lock_requests_v1',
+    DELETED_USERS: 'vocaflow_deleted_users_v1',
+    AUDIT_LOGS: 'vocaflow_audit_logs_v1',
+    STUDY_ACTIVITY: 'vocaflow_study_activity_v1',
+    MASTERED_WRONG: 'vocaflow_mastered_wrong_v1',
     CHAT_SOUND: 'vocaflow_chat_sound_v2',
     RULE_QUIZ: 'vocaflow_rule_quiz_v2',
     RULES: 'vocaflow_rules_v4',
@@ -328,6 +391,11 @@ export function syncToLocalStorage() {
     safeStorage.set(LS_KEYS.RULE_CHATS, state.appRuleChats);
     safeStorage.set(LS_KEYS.RULE_CHAT_META, state.appRuleChatMeta);
     if (state.appRuleChatConfig) safeStorage.set(LS_KEYS.RULE_CHAT_CONFIG, state.appRuleChatConfig);
+    safeStorage.set(LS_KEYS.LOCK_REQUESTS, state.appLockRequests);
+    safeStorage.set(LS_KEYS.DELETED_USERS, state.appDeletedUsers);
+    safeStorage.set(LS_KEYS.AUDIT_LOGS, state.appAuditLogs);
+    safeStorage.set(LS_KEYS.STUDY_ACTIVITY, state.appStudyActivity);
+    safeStorage.set(LS_KEYS.MASTERED_WRONG, state.appMasteredWrongWords);
 }
 
 export function setSaveStatus(saveState = 'saved') {
@@ -385,6 +453,299 @@ export async function deleteUserDoc(userId) {
             return;
         } catch (err) {
             console.warn('deleteUserDoc Firestore error:', err);
+        }
+    }
+    setSaveStatus('offline');
+}
+
+export async function saveDeletedUserDoc(deletedUserObj) {
+    setSaveStatus('saving');
+    const idx = state.appDeletedUsers.findIndex(u => u.id === deletedUserObj.id);
+    if (idx >= 0) state.appDeletedUsers[idx] = deletedUserObj;
+    else state.appDeletedUsers.unshift(deletedUserObj);
+    state.appDeletedUsers.sort((a, b) => new Date(b.deletedAt || 0) - new Date(a.deletedAt || 0));
+    safeStorage.set(LS_KEYS.DELETED_USERS, state.appDeletedUsers);
+
+    if (state.useFirebase && state.db) {
+        try {
+            const ref = doc(state.db, 'artifacts', appId, 'public', 'data', 'deleted_users', deletedUserObj.id);
+            await setDoc(ref, deletedUserObj, { merge: true });
+            setSaveStatus('saved');
+            return;
+        } catch (err) {
+            console.warn('saveDeletedUserDoc Firestore error:', err);
+        }
+    }
+    setSaveStatus('offline');
+}
+
+export async function deleteDeletedUserDoc(userId) {
+    setSaveStatus('saving');
+    state.appDeletedUsers = state.appDeletedUsers.filter(u => u.id !== userId);
+    safeStorage.set(LS_KEYS.DELETED_USERS, state.appDeletedUsers);
+
+    if (state.useFirebase && state.db) {
+        try {
+            await deleteDoc(doc(state.db, 'artifacts', appId, 'public', 'data', 'deleted_users', userId));
+            setSaveStatus('saved');
+            return;
+        } catch (err) {
+            console.warn('deleteDeletedUserDoc Firestore error:', err);
+        }
+    }
+    setSaveStatus('offline');
+}
+export function getLocalDateKey(dateInput = new Date()) {
+    const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    if (isNaN(d.getTime())) return '';
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+
+export function getMergedUserActivityMap(userId = state.currentUser?.id) {
+    const map = {};
+    if (!userId) return map;
+    const stored = (state.appStudyActivity && state.appStudyActivity[userId]) || {};
+    Object.entries(stored).forEach(([dk, cnt]) => {
+        const n = Number(cnt) || 0;
+        if (dk && n > 0) map[dk] = (map[dk] || 0) + n;
+    });
+    // Bổ sung từ lịch sử ôn tập cũ để học viên thấy ngay dữ liệu lịch sử thực tế
+    const histCounts = {};
+    (state.appReviewHistory || []).forEach(h => {
+        if (!h || h.userId !== userId || !h.completedAt) return;
+        const dk = getLocalDateKey(h.completedAt);
+        if (dk) histCounts[dk] = (histCounts[dk] || 0) + 1;
+    });
+    Object.entries(histCounts).forEach(([dk, cnt]) => {
+        if ((map[dk] || 0) < cnt) map[dk] = cnt;
+    });
+    return map;
+}
+
+export function isPrivilegedHistoryEntry(item) {
+    if (!item) return false;
+    if (item.userRole === 'admin' || item.userIsPrivileged === true) return true;
+    const liveUser = state.appUsers.find(u => u.id === item.userId);
+    if (liveUser && isPrivilegedUser(liveUser)) return true;
+    return false;
+}
+
+export function computeUserStreakStats(userId = state.currentUser?.id) {
+    const targetUser = (state.currentUser && state.currentUser.id === userId)
+        ? state.currentUser
+        : state.appUsers.find(u => u.id === userId);
+    if (!userId || (targetUser && isPrivilegedUser(targetUser))) {
+        return {
+            currentStreak: 0,
+            longestStreak: 0,
+            totalActiveDays: 0,
+            totalActivities: 0,
+            todayCount: 0,
+            studiedToday: false,
+            activeMap: {}
+        };
+    }
+    const activeMap = getMergedUserActivityMap(userId);
+    const activeDates = Object.keys(activeMap).filter(k => (activeMap[k] || 0) > 0).sort();
+    const todayKey = getLocalDateKey(new Date());
+    const yest = new Date();
+    yest.setDate(yest.getDate() - 1);
+    const yesterdayKey = getLocalDateKey(yest);
+
+    const todayCount = activeMap[todayKey] || 0;
+    const studiedToday = todayCount > 0;
+
+    // Tính chuỗi hiện tại (nếu hôm nay chưa học nhưng hôm qua có học -> vẫn giữ chuỗi đang chờ học hôm nay)
+    let currentStreak = 0;
+    let cursor = new Date();
+    cursor.setHours(12, 0, 0, 0);
+    if (!studiedToday) {
+        if ((activeMap[yesterdayKey] || 0) > 0) {
+            cursor.setDate(cursor.getDate() - 1);
+        } else {
+            cursor = null;
+        }
+    }
+    while (cursor) {
+        const k = getLocalDateKey(cursor);
+        if ((activeMap[k] || 0) > 0) {
+            currentStreak++;
+            cursor.setDate(cursor.getDate() - 1);
+        } else {
+            break;
+        }
+    }
+
+    // Tính kỷ lục chuỗi dài nhất
+    let longestStreak = 0;
+    let run = 0;
+    let prevDate = null;
+    activeDates.forEach(dk => {
+        const parts = dk.split('-').map(Number);
+        const dt = new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1, 12, 0, 0);
+        if (prevDate) {
+            const diffDays = Math.round((dt.getTime() - prevDate.getTime()) / 86400000);
+            run = diffDays === 1 ? run + 1 : 1;
+        } else {
+            run = 1;
+        }
+        if (run > longestStreak) longestStreak = run;
+        prevDate = dt;
+    });
+
+    const totalActivities = Object.values(activeMap).reduce((s, n) => s + (Number(n) || 0), 0);
+
+    return {
+        currentStreak,
+        longestStreak: Math.max(longestStreak, currentStreak),
+        totalActiveDays: activeDates.length,
+        totalActivities,
+        todayCount,
+        studiedToday,
+        activeMap
+    };
+}
+
+export async function recordStudyActivity(units = 1) {
+    if (!state.currentUser || isPrivilegedUser(state.currentUser)) return;
+    const uid = state.currentUser.id;
+    const dk = getLocalDateKey(new Date());
+    if (!dk) return;
+
+    if (!state.appStudyActivity || typeof state.appStudyActivity !== 'object') {
+        state.appStudyActivity = {};
+    }
+    const prevUserMap = { ...(state.appStudyActivity[uid] || {}) };
+    prevUserMap[dk] = (Number(prevUserMap[dk]) || 0) + Math.max(1, Number(units) || 1);
+    state.appStudyActivity[uid] = prevUserMap;
+    safeStorage.set(LS_KEYS.STUDY_ACTIVITY, state.appStudyActivity);
+
+    if (typeof window.updateNavbarStreakUI === 'function') window.updateNavbarStreakUI();
+    if (state.currentView === 'profile' && typeof window.renderProfileStreakHeatmap === 'function') {
+        window.renderProfileStreakHeatmap();
+    }
+
+    if (state.useFirebase && state.db) {
+        try {
+            const ref = doc(state.db, 'artifacts', appId, 'public', 'data', 'study_activity', uid);
+            await setDoc(ref, {
+                userId: uid,
+                days: prevUserMap,
+                updatedAt: new Date().toISOString()
+            }, { merge: true });
+        } catch (err) {
+            console.warn('recordStudyActivity Firestore error:', err);
+        }
+    }
+}
+
+export async function saveMasteredWrongWords(userId, mapObj) {
+    if (!userId) return;
+    if (!state.appMasteredWrongWords || typeof state.appMasteredWrongWords !== 'object') {
+        state.appMasteredWrongWords = {};
+    }
+    state.appMasteredWrongWords[userId] = { ...(mapObj || {}) };
+    safeStorage.set(LS_KEYS.MASTERED_WRONG, state.appMasteredWrongWords);
+
+    if (state.useFirebase && state.db) {
+        try {
+            const ref = doc(state.db, 'artifacts', appId, 'public', 'data', 'mastered_wrong', userId);
+            await setDoc(ref, {
+                userId,
+                words: state.appMasteredWrongWords[userId],
+                updatedAt: new Date().toISOString()
+            }, { merge: true });
+        } catch (err) {
+            console.warn('saveMasteredWrongWords Firestore error:', err);
+        }
+    }
+}
+
+export async function recordAdminAuditLog(actionKey, targetLabel = '', detail = '') {
+    if (!state.currentUser) return;
+    const entry = {
+        id: 'audit_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        actorId: state.currentUser.id,
+        actorName: state.currentUser.displayName || state.currentUser.username || 'Nhân sự',
+        actorUsername: state.currentUser.username || '',
+        actorRole: getUserRoleSummaryText(state.currentUser),
+        actorIsAdmin: isAdminUser(state.currentUser),
+        actionKey: String(actionKey || 'other'),
+        targetLabel: String(targetLabel || '').slice(0, 160),
+        detail: String(detail || '').slice(0, 400),
+        createdAt: new Date().toISOString()
+    };
+
+    if (!Array.isArray(state.appAuditLogs)) state.appAuditLogs = [];
+    state.appAuditLogs.unshift(entry);
+    if (state.appAuditLogs.length > 400) state.appAuditLogs.length = 400;
+    safeStorage.set(LS_KEYS.AUDIT_LOGS, state.appAuditLogs);
+
+    if (state.currentView === 'admin' && state.currentAdminTab === 'audit' && typeof window.renderAdminAuditLogs === 'function') {
+        window.renderAdminAuditLogs();
+    }
+
+    if (state.useFirebase && state.db) {
+        try {
+            const ref = doc(state.db, 'artifacts', appId, 'public', 'data', 'audit_logs', entry.id);
+            await setDoc(ref, entry);
+        } catch (err) {
+            console.warn('recordAdminAuditLog Firestore error:', err);
+        }
+    }
+}
+
+export async function clearAllAuditLogsDoc() {
+    if (!isAdminUser()) return;
+    const toDelete = [...(state.appAuditLogs || [])];
+    state.appAuditLogs = [];
+    safeStorage.set(LS_KEYS.AUDIT_LOGS, state.appAuditLogs);
+    if (state.useFirebase && state.db) {
+        for (const item of toDelete) {
+            try {
+                await deleteDoc(doc(state.db, 'artifacts', appId, 'public', 'data', 'audit_logs', item.id));
+            } catch (e) { /* ignore */ }
+        }
+    }
+}
+
+
+export async function saveLockRequestDoc(reqObj) {
+    setSaveStatus('saving');
+    const idx = state.appLockRequests.findIndex(r => r.id === reqObj.id);
+    if (idx >= 0) state.appLockRequests[idx] = reqObj;
+    else state.appLockRequests.unshift(reqObj);
+    state.appLockRequests.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    safeStorage.set(LS_KEYS.LOCK_REQUESTS, state.appLockRequests);
+
+    if (state.useFirebase && state.db) {
+        try {
+            const ref = doc(state.db, 'artifacts', appId, 'public', 'data', 'lock_requests', reqObj.id);
+            await setDoc(ref, reqObj, { merge: true });
+            setSaveStatus('saved');
+            return;
+        } catch (err) {
+            console.warn('saveLockRequestDoc Firestore error:', err);
+        }
+    }
+    setSaveStatus('offline');
+}
+
+export async function deleteLockRequestDoc(reqId) {
+    setSaveStatus('saving');
+    state.appLockRequests = state.appLockRequests.filter(r => r.id !== reqId);
+    safeStorage.set(LS_KEYS.LOCK_REQUESTS, state.appLockRequests);
+
+    if (state.useFirebase && state.db) {
+        try {
+            await deleteDoc(doc(state.db, 'artifacts', appId, 'public', 'data', 'lock_requests', reqId));
+            setSaveStatus('saved');
+            return;
+        } catch (err) {
+            console.warn('deleteLockRequestDoc Firestore error:', err);
         }
     }
     setSaveStatus('offline');
@@ -519,8 +880,9 @@ export async function recordReviewHistory(modeLabel, score, total, wrongWords = 
         username: state.currentUser.username,
         displayName: state.currentUser.displayName,
         userRole: state.currentUser.role || 'user',
-        topicId: currentTopicId,
-        topicTitle: topic ? topic.title : 'Chủ đề đã xóa',
+        userIsPrivileged: isPrivilegedUser(state.currentUser),
+        topicId: meta.topicId || currentTopicId,
+        topicTitle: meta.topicTitle || (topic ? topic.title : 'Sổ tay từ hay sai'),
         mode: modeLabel,
         modeKey,
         score,
@@ -536,7 +898,9 @@ export async function recordReviewHistory(modeLabel, score, total, wrongWords = 
     state.appReviewHistory.unshift(entry);
     if (state.appReviewHistory.length > 500) state.appReviewHistory.length = 500;
     safeStorage.set(LS_KEYS.HISTORY, state.appReviewHistory);
+    if (!isPrivilegedUser(state.currentUser)) recordStudyActivity(Math.max(1, Math.min(5, Math.ceil((score || 1) / 3))));
     if (typeof window.refreshVisibleLeaderboards === 'function') window.refreshVisibleLeaderboards();
+    if (state.currentView === 'my-topics' && typeof window.renderWrongWordsNotebook === 'function') window.renderWrongWordsNotebook();
 
     if (state.useFirebase && state.db) {
         try {
@@ -552,43 +916,124 @@ export async function recordReviewHistory(modeLabel, score, total, wrongWords = 
 
 
 // ============================================================
-// 11. SPEECH & UI UTILITIES
+// 11. SPEECH & UI UTILITIES (NATURAL ENGLISH VOICE + PITCH-SAFE SLOW AUDIO)
 // ============================================================
-export function speakWord(wordObj) {
+const savedAccentPref = safeStorage.get('vocaflow_speech_accent_v1');
+if (savedAccentPref === 'en-GB' || savedAccentPref === 'en-US') {
+    state.speechAccent = savedAccentPref;
+}
+
+let cachedSynthVoices = [];
+function refreshSynthVoices() {
+    if (!('speechSynthesis' in window)) return;
+    try {
+        const list = window.speechSynthesis.getVoices();
+        if (Array.isArray(list) && list.length > 0) cachedSynthVoices = list;
+    } catch (e) {}
+}
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    refreshSynthVoices();
+    try { window.speechSynthesis.addEventListener?.('voiceschanged', refreshSynthVoices); } catch (e) {}
+}
+
+export function pickBestEnglishVoice(lang = state.speechAccent || 'en-US') {
+    if (!('speechSynthesis' in window)) return null;
+    if (cachedSynthVoices.length === 0) refreshSynthVoices();
+    if (cachedSynthVoices.length === 0) return null;
+
+    const targetLang = (lang === 'en-GB') ? 'en-gb' : 'en-us';
+    const preferredPatterns = targetLang === 'en-gb'
+        ? [/google uk english female/i, /google uk english male/i, /microsoft libby/i, /microsoft sonia/i, /microsoft ryan/i, /daniel/i, /serena/i, /natural/i]
+        : [/google us english/i, /microsoft aria/i, /microsoft jenny/i, /microsoft guy/i, /samantha/i, /alex/i, /natural/i, /zira/i];
+
+    const exactPool = cachedSynthVoices.filter(v => (v.lang || '').toLowerCase().replace('_', '-') === targetLang);
+    const anyEnPool = cachedSynthVoices.filter(v => (v.lang || '').toLowerCase().startsWith('en'));
+
+    for (const pat of preferredPatterns) {
+        const hit = exactPool.find(v => pat.test(v.name || ''));
+        if (hit) return hit;
+    }
+    if (exactPool.length > 0) return exactPool[0];
+    for (const pat of preferredPatterns) {
+        const hit = anyEnPool.find(v => pat.test(v.name || ''));
+        if (hit) return hit;
+    }
+    return anyEnPool[0] || null;
+}
+
+export function setSpeechAccent(lang) {
+    const next = (lang === 'en-GB') ? 'en-GB' : 'en-US';
+    state.speechAccent = next;
+    safeStorage.set('vocaflow_speech_accent_v1', next);
+    document.querySelectorAll('.pr-accent-btn').forEach(btn => {
+        const isAct = btn.getAttribute('data-accent') === next;
+        btn.className = isAct
+            ? 'pr-accent-btn px-2.5 py-1 rounded-lg bg-brand-600 text-white text-[11px] font-bold shadow-2xs transition-all'
+            : 'pr-accent-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-semibold transition-all';
+    });
+}
+window.setSpeechAccent = setSpeechAccent;
+
+export function stopAllSpeechAudio() {
+    try {
+        if (activeAudioPlayer) {
+            activeAudioPlayer.pause();
+            activeAudioPlayer.currentTime = 0;
+            activeAudioPlayer = null;
+        }
+    } catch (e) {}
+    try {
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    } catch (e) {}
+}
+
+export function speakWord(wordObj, rate = 1.0, langOverride = null) {
     if (!wordObj) return;
-    if (typeof window.duckChillMusic === 'function') window.duckChillMusic(1800);
+    const safeRate = Math.max(0.65, Math.min(1.3, Number(rate) || 1.0));
+    const lang = langOverride || state.speechAccent || 'en-US';
+    stopAllSpeechAudio();
+    if (typeof window.duckChillMusic === 'function') window.duckChillMusic(safeRate < 0.88 ? 2600 : 1800);
+
+    // Nếu chọn giọng Anh-Anh (en-GB) trong khi audio đính kèm là US (hoặc ngược lại) thì vẫn ưu tiên audio gốc ở tốc độ chuẩn, còn khi nghe chậm dùng preservesPitch để không bị méo giọng
     if (wordObj.audio) {
         try {
-            if (activeAudioPlayer) {
-                activeAudioPlayer.pause();
-                activeAudioPlayer = null;
-            }
             activeAudioPlayer = new Audio(wordObj.audio);
-            activeAudioPlayer.play().catch(() => speakText(wordObj.en));
+            activeAudioPlayer.preservesPitch = true;
+            if ('mozPreservesPitch' in activeAudioPlayer) activeAudioPlayer.mozPreservesPitch = true;
+            if ('webkitPreservesPitch' in activeAudioPlayer) activeAudioPlayer.webkitPreservesPitch = true;
+            activeAudioPlayer.playbackRate = safeRate;
+            activeAudioPlayer.play().catch(() => speakText(wordObj.en, safeRate < 0.95 ? safeRate : 0.95, lang));
             return;
         } catch (e) {
             // Fallback to SpeechSynthesis
         }
     }
-    speakText(wordObj.en);
+    speakText(wordObj.en, safeRate < 0.95 ? safeRate : 0.95, lang);
 };
 
-export function speakWordById(wordId) {
+export function speakWordById(wordId, rate = 1.0) {
     const topic = state.appTopics.find(t => t.id === currentTopicId);
     const word = (topic?.words || []).find(w => w.id === wordId);
-    if (word) speakWord(word);
+    if (word) speakWord(word, rate);
 };
 
-export function speakText(text) {
+export function speakText(text, rate = 0.95, langOverride = null) {
+    const cleanTxt = String(text || '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!cleanTxt) return;
     if (typeof window.duckChillMusic === 'function') window.duckChillMusic(2000);
     if (!('speechSynthesis' in window)) {
         showToast('Trình duyệt không hỗ trợ phát âm tự động.', 'error');
         return;
     }
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = 'en-US';
-    utter.rate = 0.92;
+    const lang = langOverride || state.speechAccent || 'en-US';
+    stopAllSpeechAudio();
+    const utter = new SpeechSynthesisUtterance(cleanTxt);
+    utter.lang = lang;
+    const bestVoice = pickBestEnglishVoice(lang);
+    if (bestVoice) utter.voice = bestVoice;
+    utter.rate = Math.max(0.65, Math.min(1.3, Number(rate) || 0.95));
+    utter.pitch = 1.0;
+    utter.volume = 1.0;
     window.speechSynthesis.speak(utter);
 };
 

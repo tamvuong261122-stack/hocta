@@ -167,15 +167,23 @@ html.dark .bg-white\/90 {
 html.dark .bg-white\/60 {
     background-color: rgba(17, 24, 39, 0.55) !important;
 }
+html.dark .bg-white\/80,
+html.dark .bg-white\/95 {
+    background-color: rgba(17, 24, 39, 0.94) !important;
+}
 html.dark .bg-slate-50,
+html.dark .bg-slate-50\/30,
+html.dark .bg-slate-50\/40,
 html.dark .bg-slate-50\/50,
 html.dark .bg-slate-50\/60,
 html.dark .bg-slate-50\/70,
 html.dark .bg-slate-50\/80,
-html.dark .bg-slate-50\/40 {
+html.dark .bg-slate-50\/85,
+html.dark .bg-slate-50\/90 {
     background-color: #162033 !important;
 }
 html.dark .bg-slate-100,
+html.dark .bg-slate-100\/70,
 html.dark .bg-slate-100\/80,
 html.dark .bg-slate-200\/70,
 html.dark .bg-slate-200\/80 {
@@ -217,30 +225,56 @@ html.dark .divide-slate-200\/80 > :not([hidden]) ~ :not([hidden]) {
 
 /* Soft Colored Badges, Alerts & Surfaces */
 html.dark .bg-brand-50,
+html.dark .bg-brand-50\/20,
+html.dark .bg-brand-50\/50,
 html.dark .bg-brand-50\/60,
+html.dark .bg-brand-50\/70,
 html.dark .bg-brand-50\/80,
-html.dark .bg-blue-50 {
-    background-color: rgba(37, 99, 235, 0.16) !important;
+html.dark .bg-brand-50\/85,
+html.dark .bg-brand-50\/90,
+html.dark .bg-blue-50,
+html.dark .bg-blue-50\/40,
+html.dark .bg-blue-50\/70,
+html.dark .bg-blue-50\/80,
+html.dark .bg-blue-50\/90,
+html.dark .bg-sky-50,
+html.dark .bg-cyan-50,
+html.dark .bg-teal-50 {
+    background-color: rgba(30, 58, 138, 0.26) !important;
 }
-html.dark .bg-brand-100 {
-    background-color: rgba(37, 99, 235, 0.26) !important;
+html.dark .bg-brand-100,
+html.dark .bg-blue-100,
+html.dark .bg-sky-100 {
+    background-color: rgba(37, 99, 235, 0.3) !important;
 }
 html.dark .border-brand-100,
 html.dark .border-brand-200,
+html.dark .border-brand-200\/70,
 html.dark .border-brand-200\/80,
+html.dark .border-brand-200\/90,
 html.dark .border-blue-200\/70,
-html.dark .border-blue-200\/80 {
-    border-color: rgba(59, 130, 246, 0.35) !important;
+html.dark .border-blue-200\/80,
+html.dark .border-sky-200,
+html.dark .border-sky-200\/80,
+html.dark .border-cyan-200\/80,
+html.dark .border-teal-200\/80 {
+    border-color: rgba(59, 130, 246, 0.38) !important;
 }
 html.dark .text-brand-600,
 html.dark .text-brand-700,
 html.dark .text-brand-800,
-html.dark .text-blue-700 {
+html.dark .text-brand-900,
+html.dark .text-blue-700,
+html.dark .text-sky-600,
+html.dark .text-sky-700,
+html.dark .text-cyan-700,
+html.dark .text-teal-700 {
     color: #93c5fd !important;
 }
 
 html.dark .bg-emerald-50,
 html.dark .bg-emerald-50\/50,
+html.dark .bg-emerald-50\/90,
 html.dark .bg-emerald-100 {
     background-color: rgba(16, 185, 129, 0.16) !important;
 }
@@ -258,43 +292,67 @@ html.dark .text-emerald-900 {
 }
 
 html.dark .bg-amber-50,
+html.dark .bg-amber-50\/25,
+html.dark .bg-amber-50\/35,
+html.dark .bg-amber-50\/70,
+html.dark .bg-amber-50\/75,
 html.dark .bg-amber-50\/80,
-html.dark .bg-amber-100 {
+html.dark .bg-amber-50\/85,
+html.dark .bg-amber-50\/90,
+html.dark .bg-amber-100,
+html.dark .bg-amber-100\/90,
+html.dark .bg-orange-50,
+html.dark .bg-orange-50\/90 {
     background-color: rgba(245, 158, 11, 0.16) !important;
 }
 html.dark .border-amber-200,
-html.dark .border-amber-200\/80 {
+html.dark .border-amber-200\/80,
+html.dark .border-amber-200\/90,
+html.dark .border-orange-200,
+html.dark .border-orange-200\/80,
+html.dark .border-orange-200\/90 {
     border-color: rgba(245, 158, 11, 0.38) !important;
 }
 html.dark .text-amber-600,
 html.dark .text-amber-700,
-html.dark .text-amber-900 {
+html.dark .text-amber-800,
+html.dark .text-amber-900,
+html.dark .text-orange-600,
+html.dark .text-orange-700 {
     color: #fcd34d !important;
 }
 
 html.dark .bg-rose-50,
+html.dark .bg-rose-50\/40,
 html.dark .bg-rose-50\/50,
 html.dark .bg-rose-50\/70,
 html.dark .bg-rose-50\/90,
-html.dark .bg-rose-100 {
+html.dark .bg-rose-100,
+html.dark .bg-red-50,
+html.dark .bg-red-100 {
     background-color: rgba(244, 63, 94, 0.16) !important;
 }
 html.dark .border-rose-100,
 html.dark .border-rose-200,
 html.dark .border-rose-200\/80,
-html.dark .border-rose-300 {
+html.dark .border-rose-300,
+html.dark .border-red-200 {
     border-color: rgba(244, 63, 94, 0.38) !important;
 }
 html.dark .text-rose-600,
 html.dark .text-rose-700,
 html.dark .text-rose-800,
-html.dark .text-rose-900 {
+html.dark .text-rose-900,
+html.dark .text-red-700,
+html.dark .text-red-800 {
     color: #fda4af !important;
 }
 
 html.dark .bg-violet-50,
 html.dark .bg-violet-50\/40,
+html.dark .bg-violet-100,
 html.dark .bg-indigo-50,
+html.dark .bg-indigo-50\/60,
 html.dark .bg-indigo-100 {
     background-color: rgba(139, 92, 246, 0.18) !important;
 }
@@ -2509,4 +2567,444 @@ html.dark .gp-menu-item.is-danger {
 }
 html.dark .gp-menu-item.is-danger:hover {
     background-color: rgba(244, 63, 94, 0.18) !important;
+}
+
+/* ==================== ZALO-STYLE FLOATING CHAT REACTIONS & CONTEXT MENU (V23) ==================== */
+.zl-msg-shell {
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+    min-width: 58px;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    transition: transform 0.14s ease;
+}
+.zl-msg-shell.is-pressing {
+    transform: scale(0.965);
+}
+.zl-recalled-bubble {
+    background-color: #f8fafc;
+    border: 1px dashed #cbd5e1;
+    border-radius: 16px;
+}
+
+/* Bottom-right dock holding Reaction summary + Corner Like button */
+.zl-corner-dock {
+    position: absolute;
+    right: 6px;
+    bottom: -11px;
+    z-index: 14;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.zl-react-count-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 22px;
+    padding: 0 7px;
+    border-radius: 9999px;
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+    font-size: 11px;
+    font-weight: 800;
+    color: #334155;
+    cursor: pointer;
+    transition: transform 0.12s ease, border-color 0.12s ease;
+}
+.zl-react-count-pill:hover {
+    transform: scale(1.06);
+    border-color: #93c5fd;
+}
+.zl-react-count-pill.is-mine {
+    background-color: #eff6ff;
+    border-color: #60a5fa;
+    color: #0068ff;
+}
+
+.zl-like-anchor {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.zl-like-btn {
+    width: 22px;
+    height: 22px;
+    border-radius: 9999px;
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+    color: #64748b;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.14s ease, color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+.zl-like-btn:hover {
+    transform: scale(1.14);
+    color: #0068ff;
+    border-color: #93c5fd;
+}
+.zl-like-btn.is-active {
+    background-color: #eff6ff;
+    border-color: #60a5fa;
+    color: #0068ff;
+}
+
+/* Hover multi-icon picker bar (Zalo style) */
+.zl-hover-picker {
+    position: absolute;
+    bottom: calc(100% + 7px);
+    z-index: 30;
+    display: none;
+    align-items: center;
+    gap: 2px;
+    padding: 4px 7px;
+    border-radius: 9999px;
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 10px 26px -5px rgba(15, 23, 42, 0.24), 0 4px 10px -2px rgba(15, 23, 42, 0.08);
+    white-space: nowrap;
+}
+.zl-hover-picker.is-mine {
+    right: -4px;
+}
+.zl-hover-picker.is-other {
+    left: -90px;
+}
+/* Invisible hover bridge so mouse can move smoothly from Like button into emoji bar */
+.zl-hover-picker::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 12px;
+}
+@keyframes zlFadePop {
+    from { opacity: 0; transform: translateY(5px) scale(0.92); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+.zl-like-anchor:hover .zl-hover-picker {
+    display: inline-flex;
+    animation: zlFadePop 0.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.zl-hover-emoji {
+    width: 30px;
+    height: 30px;
+    border-radius: 9999px;
+    font-size: 18px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.12s ease;
+}
+.zl-hover-emoji:hover {
+    transform: scale(1.32) translateY(-3px);
+    background-color: #f1f5f9;
+}
+.zl-hover-emoji.is-picked {
+    background-color: #dbeafe;
+    box-shadow: inset 0 0 0 1.5px #3b82f6;
+}
+
+/* Zalo Context Menu (Right-click PC / Long-press Mobile) */
+.zl-ctx-menu {
+    position: fixed;
+    z-index: 70;
+    min-width: 220px;
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 1rem;
+    padding: 0.35rem;
+    box-shadow: 0 16px 38px -8px rgba(15, 23, 42, 0.28), 0 4px 12px -2px rgba(15, 23, 42, 0.08);
+    animation: zlFadePop 0.13s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.zl-ctx-emoji-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 9999px;
+    font-size: 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.12s ease, background-color 0.12s ease;
+}
+.zl-ctx-emoji-btn:hover {
+    transform: scale(1.22);
+    background-color: #f1f5f9;
+}
+.zl-ctx-emoji-btn.is-picked {
+    background-color: #dbeafe;
+    box-shadow: inset 0 0 0 1.5px #3b82f6;
+}
+.zl-ctx-item {
+    width: 100%;
+    padding: 0.54rem 0.75rem;
+    border-radius: 0.7rem;
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #0f172a;
+    text-align: left;
+    transition: background-color 0.12s ease;
+    cursor: pointer;
+}
+.zl-ctx-item:hover {
+    background-color: #f1f5f9;
+}
+.zl-ctx-item.is-danger {
+    color: #dc2626;
+}
+.zl-ctx-item.is-danger:hover {
+    background-color: #fef2f2;
+}
+
+/* Dark Mode for Zalo Chat Reactions & Context Menu */
+html.dark .zl-recalled-bubble {
+    background-color: #1f2022 !important;
+    border-color: #3a3b3c !important;
+    color: #94a3b8 !important;
+}
+html.dark .zl-like-btn,
+html.dark .zl-react-count-pill {
+    background-color: #242526 !important;
+    border-color: #3e4042 !important;
+    color: #cbd5e1 !important;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+html.dark .zl-like-btn.is-active,
+html.dark .zl-react-count-pill.is-mine {
+    background-color: rgba(0, 132, 255, 0.28) !important;
+    border-color: #60a5fa !important;
+    color: #93c5fd !important;
+}
+html.dark .zl-hover-picker,
+html.dark .zl-ctx-menu {
+    background-color: #242526 !important;
+    border-color: #3e4042 !important;
+    box-shadow: 0 16px 38px -6px rgba(0, 0, 0, 0.65);
+}
+html.dark .zl-hover-emoji:hover,
+html.dark .zl-ctx-emoji-btn:hover {
+    background-color: #3a3b3c !important;
+}
+html.dark .zl-ctx-item {
+    color: #e4e6eb !important;
+}
+html.dark .zl-ctx-item:hover {
+    background-color: #3a3b3c !important;
+}
+html.dark .zl-ctx-item.is-danger {
+    color: #fda4af !important;
+}
+html.dark .zl-ctx-item.is-danger:hover {
+    background-color: rgba(244, 63, 94, 0.2) !important;
+}
+
+/* ==================== ADMIN TOPIC-GROUPED FEEDBACK & BANNED KEYWORDS (V24) ==================== */
+.admin-banned-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.28rem 0.65rem;
+    border-radius: 9999px;
+    background-color: #ffffff;
+    border: 1px solid #fecdd3;
+    color: #be123c;
+    font-size: 0.74rem;
+    font-weight: 700;
+    box-shadow: 0 1px 2px rgba(225, 29, 72, 0.08);
+}
+html.dark .admin-banned-chip {
+    background-color: rgba(244, 63, 94, 0.18) !important;
+    border-color: rgba(251, 113, 133, 0.42) !important;
+    color: #fda4af !important;
+}
+html.dark #admin-banned-kw-panel {
+    background-color: rgba(244, 63, 94, 0.08) !important;
+    border-color: rgba(244, 63, 94, 0.25) !important;
+}
+
+/* ==================== BANNED VIOLATION AUDIT LOG & ANTI-SPAM BANNER (V25) ==================== */
+.admin-banned-hl {
+    background-color: #fecdd3;
+    color: #9f1239;
+    padding: 0 4px;
+    border-radius: 4px;
+    font-weight: 800;
+}
+html.dark .admin-banned-hl {
+    background-color: rgba(244, 63, 94, 0.35) !important;
+    color: #fecdd3 !important;
+}
+html.dark #admin-banned-log-panel {
+    background-color: rgba(245, 158, 11, 0.08) !important;
+    border-color: rgba(245, 158, 11, 0.25) !important;
+}
+html.dark #rc-spam-banner {
+    background-color: rgba(245, 158, 11, 0.18) !important;
+    border-color: rgba(245, 158, 11, 0.35) !important;
+    color: #fcd34d !important;
+}
+
+/* ==================== ADMIN SUPPORT INBOX DYNAMIC CATEGORY COLUMNS (V26) ==================== */
+.arc-cat-col {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.5rem 0.78rem;
+    border-radius: 0.95rem;
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    color: #0f172a;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.15s ease;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.arc-cat-col:hover {
+    border-color: #93c5fd;
+    background-color: #f8fbff;
+    transform: translateY(-1px);
+}
+.arc-cat-col.is-active {
+    background: linear-gradient(135deg, #0084ff 0%, #2563eb 100%);
+    border-color: #0084ff;
+    color: #ffffff;
+    box-shadow: 0 6px 16px -6px rgba(0, 132, 255, 0.55);
+}
+.arc-cat-ico {
+    width: 1.85rem;
+    height: 1.85rem;
+    border-radius: 0.6rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.76rem;
+    flex-shrink: 0;
+}
+
+html.dark .arc-cat-col {
+    background-color: #162033 !important;
+    border-color: #243247 !important;
+    color: #e2e8f0 !important;
+}
+html.dark .arc-cat-col:hover {
+    border-color: #60a5fa !important;
+    background-color: #1e293b !important;
+}
+html.dark .arc-cat-col.is-active {
+    background: linear-gradient(135deg, #0084ff 0%, #2563eb 100%) !important;
+    border-color: #60a5fa !important;
+    color: #ffffff !important;
+}
+
+
+/* ==================== V4 FEATURES: HEATMAP, DICTATION DIFF & MICROPHONE PULSE ==================== */
+.hm-month-cell {
+    width: 14px;
+    font-size: 10px;
+    font-weight: 700;
+    color: #94a3b8;
+    white-space: nowrap;
+    overflow: visible;
+}
+.hm-cell {
+    width: 14px;
+    height: 14px;
+    border-radius: 3.5px;
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.hm-cell:not(.hm-future):hover {
+    transform: scale(1.22);
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25);
+}
+.hm-future {
+    background-color: transparent;
+}
+.hm-lvl-0 { background-color: #e2e8f0; }
+.hm-lvl-1 { background-color: #bbf7d0; }
+.hm-lvl-2 { background-color: #4ade80; }
+.hm-lvl-3 { background-color: #16a34a; }
+.hm-lvl-4 { background-color: #15803d; }
+.hm-today {
+    outline: 2px solid #2563eb;
+    outline-offset: 1px;
+}
+
+html.dark .hm-lvl-0 { background-color: #1e293b; }
+html.dark .hm-lvl-1 { background-color: #14532d; }
+html.dark .hm-lvl-2 { background-color: #166534; }
+html.dark .hm-lvl-3 { background-color: #16a34a; }
+html.dark .hm-lvl-4 { background-color: #4ade80; }
+html.dark .hm-today { outline-color: #60a5fa; }
+
+/* Dictation character diff highlights */
+.dt-char-ok {
+    color: #059669;
+}
+.dt-char-err {
+    color: #e11d48;
+    background-color: #ffe4e6;
+    border-radius: 3px;
+    padding: 0 1px;
+    text-decoration: line-through;
+}
+.dt-char-miss {
+    color: #0284c7;
+    background-color: #e0f2fe;
+    border-radius: 3px;
+    padding: 0 1px;
+    text-decoration: underline;
+}
+html.dark .dt-char-ok { color: #34d399; }
+html.dark .dt-char-err { color: #fda4af; background-color: rgba(225, 29, 72, 0.25); }
+html.dark .dt-char-miss { color: #7dd3fc; background-color: rgba(2, 132, 199, 0.25); }
+
+/* Dictation play button speaking pulse */
+@keyframes dtWavePulse {
+    0% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.55); transform: scale(1); }
+    70% { box-shadow: 0 0 0 18px rgba(14, 165, 233, 0); transform: scale(1.04); }
+    100% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0); transform: scale(1); }
+}
+.dt-play-btn.is-speaking {
+    animation: dtWavePulse 0.9s ease-out infinite;
+}
+
+/* Microphone listening pulse */
+@keyframes prMicPulse {
+    0% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.55); transform: scale(1); }
+    70% { box-shadow: 0 0 0 22px rgba(225, 29, 72, 0); transform: scale(1.06); }
+    100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0); transform: scale(1); }
+}
+.pr-mic-btn.is-listening {
+    background: linear-gradient(135deg, #f43f5e, #dc2626) !important;
+    animation: prMicPulse 1.15s ease-out infinite;
+}
+
+/* Dark Mode: Soft pastel gradients so banners stay harmonious on dark backgrounds */
+html.dark .bg-gradient-to-r.from-brand-50,
+html.dark .bg-gradient-to-r.from-brand-50\/75,
+html.dark .bg-gradient-to-br.from-brand-50\/70 {
+    background-image: linear-gradient(to right, rgba(30, 58, 138, 0.34), rgba(17, 24, 39, 0.92), rgba(49, 46, 129, 0.28)) !important;
+}
+html.dark .bg-gradient-to-r.from-amber-50,
+html.dark .bg-gradient-to-br.from-amber-50\/70 {
+    background-image: linear-gradient(to right, rgba(180, 83, 9, 0.26), rgba(194, 65, 12, 0.22)) !important;
+}
+html.dark .bg-gradient-to-r.from-rose-50\/85 {
+    background-image: linear-gradient(to right, rgba(159, 18, 57, 0.28), rgba(17, 24, 39, 0.94), rgba(180, 83, 9, 0.2)) !important;
 }

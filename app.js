@@ -3,9 +3,12 @@ import {
     getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot,
     appId, PERM_META, SEED_USERS, SEED_TOPICS, LS_KEYS, safeStorage,
     syncToLocalStorage, setSaveStatus, hideLoading,
-    isAdminUser, getUserPerms, hasPerm, hasAnySubPerm, canAccessAdminPanel,
+    isAdminUser, getUserPerms, hasPerm, hasAnySubPerm, isPrivilegedUser,
+    canCreateTopics, canUseFeedbackBubble, canAccessAdminPanel, getDefaultHomeView,
     getUserRoleSummaryText, renderUserPermBadgesHtml, syncRoleNavigationAndGuards,
-    saveUserDoc, deleteUserDoc, saveTopicDoc, deleteTopicDoc, saveProgressDoc,
+    saveUserDoc, deleteUserDoc, saveDeletedUserDoc, deleteDeletedUserDoc, saveLockRequestDoc, deleteLockRequestDoc,
+    saveTopicDoc, deleteTopicDoc, saveProgressDoc,
+    getLocalDateKey, isPrivilegedHistoryEntry, computeUserStreakStats, recordStudyActivity, recordAdminAuditLog, clearAllAuditLogsDoc,
     loadUserRuleQuizState, computeReviewPoints,
     playSfx, updateSfxUI, loadSfxPrefs, cancelReviewIntro, stopReviewTimer, formatDurationShort,
     closeModal, openConfirmModal, showToast, escapeHtml, escapeJs
@@ -13,7 +16,7 @@ import {
 
 import {
     renderMyTopics, renderCommunityTopics, renderAuthorProfile,
-    renderTopicDetail, clearFillAutoNextTimer
+    renderTopicDetail, clearFillAutoNextTimer, clearDictationAutoNextTimer, stopPronunciationMic, renderWrongWordsNotebook
 } from './vocab.js';
 
 import {
@@ -52,6 +55,27 @@ export async function initApp() {
     state.appRuleChatMeta = (cachedRuleChatMeta && typeof cachedRuleChatMeta === 'object') ? cachedRuleChatMeta : {};
     const cachedRuleChatCfg = safeStorage.get(LS_KEYS.RULE_CHAT_CONFIG);
     if (cachedRuleChatCfg && typeof cachedRuleChatCfg === 'object') state.appRuleChatConfig = cachedRuleChatCfg;
+    const cachedBannedCfg = safeStorage.get('vocaflow_banned_keywords_v1');
+    if (cachedBannedCfg && typeof cachedBannedCfg === 'object') {
+        state.appBannedKeywordsCfg = {
+            enabled: cachedBannedCfg.enabled !== false,
+            keywords: Array.isArray(cachedBannedCfg.keywords) ? cachedBannedCfg.keywords : []
+        };
+    } else {
+        state.appBannedKeywordsCfg = { enabled: true, keywords: [] };
+    }
+    const cachedBannedLogs = safeStorage.get('vocaflow_banned_logs_v1');
+    state.appBannedLogs = Array.isArray(cachedBannedLogs) ? cachedBannedLogs : [];
+    const cachedLockRequests = safeStorage.get(LS_KEYS.LOCK_REQUESTS);
+    state.appLockRequests = Array.isArray(cachedLockRequests) ? cachedLockRequests : [];
+    const cachedDeletedUsers = safeStorage.get(LS_KEYS.DELETED_USERS);
+    state.appDeletedUsers = Array.isArray(cachedDeletedUsers) ? cachedDeletedUsers : [];
+    const cachedAuditLogs = safeStorage.get(LS_KEYS.AUDIT_LOGS);
+    state.appAuditLogs = Array.isArray(cachedAuditLogs) ? cachedAuditLogs : [];
+    const cachedStudyActivity = safeStorage.get(LS_KEYS.STUDY_ACTIVITY);
+    state.appStudyActivity = (cachedStudyActivity && typeof cachedStudyActivity === 'object') ? cachedStudyActivity : {};
+    const cachedMasteredWrong = safeStorage.get(LS_KEYS.MASTERED_WRONG);
+    state.appMasteredWrongWords = (cachedMasteredWrong && typeof cachedMasteredWrong === 'object') ? cachedMasteredWrong : {};
 
     // Lấy địa chỉ IP hiện tại của thiết bị
     fetchClientIp().then(ip => {
@@ -183,8 +207,16 @@ export function subscribeToCurrentUserSession() {
 
     try {
         const selfRef = doc(state.db, 'artifacts', appId, 'public', 'data', 'users', state.currentUser.id);
+        let selfDocSeenOnce = false;
         unsubscribeSelfUserDoc = onSnapshot(selfRef, (snap) => {
-            if (!snap.exists() || !state.currentUser) return;
+            if (!state.currentUser) return;
+            if (!snap.exists()) {
+                if (selfDocSeenOnce) {
+                    handleLogout(true, 'Tài khoản của bạn đã bị quản trị viên xóa khỏi hệ thống.');
+                }
+                return;
+            }
+            selfDocSeenOnce = true;
             const remoteSelf = snap.data();
             const idx = state.appUsers.findIndex(u => u.id === remoteSelf.id);
             if (idx >= 0) state.appUsers[idx] = remoteSelf;
@@ -295,6 +327,9 @@ export function startFirestoreListeners() {
             safeStorage.set(LS_KEYS.HISTORY, state.appReviewHistory);
             if (state.currentView === 'admin') renderAdminHistory();
             if (state.currentView === 'topic-detail' && currentTopicId) renderTopicFeedbackBox(currentTopicId);
+            if (state.currentView === 'my-topics') renderWrongWordsNotebook();
+            if (state.currentView === 'profile') renderProfileStreakHeatmap();
+            updateNavbarStreakUI();
             refreshVisibleLeaderboards();
         }, (err) => console.warn('Review history snapshot error:', err));
 
@@ -352,10 +387,14 @@ export function startFirestoreListeners() {
                     !prevIds.has(m.id) &&
                     m.senderId !== state.currentUser.id &&
                     !m.isAutoBot &&
-                    (isRuleChatStaff() ? !m.isStaff : (m.threadUserId === state.currentUser.id && m.isStaff))
+                    (isRuleChatStaff() ? !m.isStaff : (canUseFeedbackBubble() && m.threadUserId === state.currentUser.id && m.isStaff))
                 );
                 if (incoming.length > 0 && typeof notifyIncomingRuleChat === 'function') {
-                    notifyIncomingRuleChat(incoming[incoming.length - 1]);
+                    const visibleThreads = isRuleChatStaff() ? new Set(getRuleChatThreads(true).map(t => t.threadUserId)) : null;
+                    const allowedIncoming = visibleThreads ? incoming.filter(m => visibleThreads.has(m.threadUserId)) : incoming;
+                    if (allowedIncoming.length > 0) {
+                        notifyIncomingRuleChat(allowedIncoming[allowedIncoming.length - 1]);
+                    }
                 }
             }
             ruleChatsInitialLoaded = true;
@@ -382,6 +421,104 @@ export function startFirestoreListeners() {
                 }
             }
         }, (err) => console.warn('Rule chat config snapshot error:', err));
+
+        const bannedKwRef = doc(state.db, 'artifacts', appId, 'public', 'data', 'moderation_config', 'banned_keywords');
+        onSnapshot(bannedKwRef, (snap) => {
+            if (snap.exists()) {
+                const d = snap.data() || {};
+                state.appBannedKeywordsCfg = {
+                    enabled: d.enabled !== false,
+                    keywords: Array.isArray(d.keywords) ? d.keywords : []
+                };
+                safeStorage.set('vocaflow_banned_keywords_v1', state.appBannedKeywordsCfg);
+                if (state.currentView === 'admin' && state.currentAdminTab === 'feedbacks' && state.currentAdminFbSubtab === 'topic') {
+                    renderAdminBannedKeywordsUI();
+        renderAdminBannedLogsUI();
+                }
+            }
+        }, (err) => console.warn('Banned keywords snapshot error:', err));
+
+        const bannedLogsCol = collection(state.db, 'artifacts', appId, 'public', 'data', 'banned_logs');
+        onSnapshot(bannedLogsCol, (snap) => {
+            const remoteLogs = [];
+            snap.forEach(d => remoteLogs.push(d.data()));
+            remoteLogs.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+            state.appBannedLogs = remoteLogs;
+            safeStorage.set('vocaflow_banned_logs_v1', state.appBannedLogs);
+            if (state.currentView === 'admin' && state.currentAdminTab === 'feedbacks' && state.currentAdminFbSubtab === 'topic') {
+                renderAdminBannedLogsUI();
+            }
+        }, (err) => console.warn('Banned logs snapshot error:', err));
+
+        const lockReqsCol = collection(state.db, 'artifacts', appId, 'public', 'data', 'lock_requests');
+        onSnapshot(lockReqsCol, (snap) => {
+            const remoteReqs = [];
+            snap.forEach(d => remoteReqs.push(d.data()));
+            remoteReqs.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+            state.appLockRequests = remoteReqs;
+            safeStorage.set(LS_KEYS.LOCK_REQUESTS, state.appLockRequests);
+            updateAdminFeedbackBadge();
+            if (state.currentView === 'admin' && state.currentAdminTab === 'users') {
+                renderAdminDashboard();
+            }
+        }, (err) => console.warn('Lock requests snapshot error:', err));
+
+        const deletedUsersCol = collection(state.db, 'artifacts', appId, 'public', 'data', 'deleted_users');
+        onSnapshot(deletedUsersCol, (snap) => {
+            const remoteDeleted = [];
+            snap.forEach(d => remoteDeleted.push(d.data()));
+            remoteDeleted.sort((a, b) => new Date(b.deletedAt || 0) - new Date(a.deletedAt || 0));
+            state.appDeletedUsers = remoteDeleted;
+            safeStorage.set(LS_KEYS.DELETED_USERS, state.appDeletedUsers);
+            if (state.currentView === 'admin' && state.currentAdminTab === 'users') {
+                renderAdminDeletedUsers();
+            }
+        }, (err) => console.warn('Deleted users snapshot error:', err));
+
+        const auditLogsCol = collection(state.db, 'artifacts', appId, 'public', 'data', 'audit_logs');
+        onSnapshot(auditLogsCol, (snap) => {
+            const remoteAudit = [];
+            snap.forEach(d => remoteAudit.push(d.data()));
+            remoteAudit.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+            state.appAuditLogs = remoteAudit;
+            safeStorage.set(LS_KEYS.AUDIT_LOGS, state.appAuditLogs);
+            if (state.currentView === 'admin' && state.currentAdminTab === 'audit') {
+                renderAdminAuditLogs();
+            }
+        }, (err) => console.warn('Audit logs snapshot error:', err));
+
+        const studyActCol = collection(state.db, 'artifacts', appId, 'public', 'data', 'study_activity');
+        onSnapshot(studyActCol, (snap) => {
+            const remoteAct = {};
+            snap.forEach(d => {
+                const data = d.data();
+                if (data && data.days && typeof data.days === 'object') {
+                    remoteAct[d.id] = data.days;
+                }
+            });
+            if (Object.keys(remoteAct).length > 0) {
+                state.appStudyActivity = { ...state.appStudyActivity, ...remoteAct };
+                safeStorage.set(LS_KEYS.STUDY_ACTIVITY, state.appStudyActivity);
+                updateNavbarStreakUI();
+                if (state.currentView === 'profile') renderProfileStreakHeatmap();
+            }
+        }, (err) => console.warn('Study activity snapshot error:', err));
+
+        const masteredCol = collection(state.db, 'artifacts', appId, 'public', 'data', 'mastered_wrong');
+        onSnapshot(masteredCol, (snap) => {
+            const remoteMastered = {};
+            snap.forEach(d => {
+                const data = d.data();
+                if (data && data.words && typeof data.words === 'object') {
+                    remoteMastered[d.id] = data.words;
+                }
+            });
+            if (Object.keys(remoteMastered).length > 0) {
+                state.appMasteredWrongWords = { ...state.appMasteredWrongWords, ...remoteMastered };
+                safeStorage.set(LS_KEYS.MASTERED_WRONG, state.appMasteredWrongWords);
+                if (state.currentView === 'my-topics') renderWrongWordsNotebook();
+            }
+        }, (err) => console.warn('Mastered wrong snapshot error:', err));
     } catch (err) {
         console.warn('startFirestoreListeners error:', err);
     }
@@ -506,7 +643,7 @@ window.handleRegister = async function(e) {
         displayName,
         password,
         role: 'user',
-        permissions: { accounts: false, moderation: false, content: false },
+        permissions: { accounts: false, moderation: false, content: false, cskh: false },
         locked: false,
         activeSessionId: state.currentSessionToken,
         lastIp: detectedIp,
@@ -533,6 +670,7 @@ window.handleLogout = function(kicked = false, reason = '') {
         unsubscribeSelfRuleQuizDoc = null;
     }
     state.ruleQuizState = {};
+    state.currentAdminUsersSubtab = 'active';
     state.currentUser = null;
     window.currentTopicId = null;
     state.currentSessionToken = null;
@@ -577,10 +715,9 @@ export function enterMainApp() {
     updateNavbarUser();
     loadUserRuleQuizState();
 
-    const isAdmin = isAdminUser(state.currentUser);
     syncRoleNavigationAndGuards(false);
 
-    const defaultView = isAdmin ? 'admin' : 'my-topics';
+    const defaultView = getDefaultHomeView(state.currentUser);
     navigateTo(defaultView);
     autoStartChillMusicIfEnabled();
 
@@ -609,11 +746,12 @@ export function updateNavbarUser() {
     if (roleEl) {
         roleEl.textContent = getUserRoleSummaryText(state.currentUser);
     }
+    updateNavbarStreakUI();
 }
 
 window.goHome = function() {
     if (!state.currentUser) return;
-    navigateTo(state.currentUser.role === 'admin' ? 'admin' : 'my-topics');
+    navigateTo(getDefaultHomeView(state.currentUser));
 };
 
 window.navigateTo = function(viewName) {
@@ -622,12 +760,18 @@ window.navigateTo = function(viewName) {
     if (viewName !== 'fill' && typeof clearFillAutoNextTimer === 'function') {
         clearFillAutoNextTimer();
     }
-    if (!['matching', 'fill'].includes(viewName) && typeof stopReviewTimer === 'function') {
+    if (viewName !== 'dictation' && typeof clearDictationAutoNextTimer === 'function') {
+        clearDictationAutoNextTimer();
+    }
+    if (viewName !== 'pronunciation' && typeof stopPronunciationMic === 'function') {
+        stopPronunciationMic();
+    }
+    if (!['matching', 'fill', 'dictation', 'pronunciation'].includes(viewName) && typeof stopReviewTimer === 'function') {
         stopReviewTimer();
     }
     if (viewName === 'admin' && !canAccessAdminPanel(state.currentUser)) {
         showToast('Bạn không có quyền truy cập khu vực này!', 'error');
-        viewName = 'my-topics';
+        viewName = getDefaultHomeView(state.currentUser);
     }
     if (viewName === 'rule-editor' && !hasPerm('content')) {
         showToast('Bạn không có quyền chỉnh sửa Nội dung quy tắc!', 'error');
@@ -638,10 +782,10 @@ window.navigateTo = function(viewName) {
         appMainEl.classList.toggle('max-w-7xl', viewName !== 'rule-editor');
         appMainEl.classList.toggle('max-w-[1600px]', viewName === 'rule-editor');
     }
-    if (viewName === 'my-topics' && state.currentUser.role === 'admin') {
-        viewName = 'admin';
+    if (viewName === 'my-topics' && !canCreateTopics(state.currentUser)) {
+        viewName = getDefaultHomeView(state.currentUser);
     }
-    const practiceViews = ['flashcard', 'matching', 'fill'];
+    const practiceViews = ['flashcard', 'matching', 'fill', 'dictation', 'pronunciation'];
     if (state.currentView !== viewName && !practiceViews.includes(state.currentView)) {
         state.previousView = state.currentView;
     }
@@ -842,9 +986,169 @@ export function renderProfileView() {
     if (statKnown) statKnown.textContent = knownWords;
     if (statRules) statRules.textContent = ruleCorrect;
 
+    renderProfileStreakHeatmap();
     applyThemeUI(document.documentElement.classList.contains('dark'));
     updateMusicUI();
     updateSfxUI();
+}
+
+// ---------------- DAILY STREAK 🔥 & 16-WEEK STUDY HEATMAP ----------------
+export function updateNavbarStreakUI() {
+    const pill = document.getElementById('nav-streak-pill');
+    const numEl = document.getElementById('nav-streak-count');
+    if (!pill || !numEl) return;
+    if (!state.currentUser || isPrivilegedUser(state.currentUser)) {
+        pill.classList.add('hidden');
+        return;
+    }
+    const st = computeUserStreakStats(state.currentUser.id);
+    pill.classList.remove('hidden');
+    numEl.textContent = st.currentStreak;
+    if (st.studiedToday) {
+        pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 hover:from-amber-100 hover:to-orange-100 border border-orange-200/90 text-orange-600 text-xs font-extrabold transition-all shadow-2xs';
+        pill.title = `Chuỗi ${st.currentStreak} ngày liên tiếp! Hôm nay bạn đã hoàn thành ${st.todayCount} hoạt động học.`;
+    } else if (st.currentStreak > 0) {
+        pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-50/70 hover:bg-amber-100 border border-amber-200 text-amber-700 text-xs font-extrabold transition-all';
+        pill.title = `Đang giữ chuỗi ${st.currentStreak} ngày — hoàn thành 1 lượt ôn tập hôm nay để giữ lửa nhé!`;
+    } else {
+        pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-amber-50 border border-slate-200/80 text-slate-500 hover:text-orange-600 text-xs font-bold transition-all';
+        pill.title = 'Chưa có chuỗi ngày học — ôn tập ngay để bắt đầu chuỗi ngày 1!';
+    }
+}
+
+export function renderProfileStreakHeatmap() {
+    const box = document.getElementById('profile-streak-heatmap-card');
+    if (!box || !state.currentUser) return;
+    if (isPrivilegedUser(state.currentUser)) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+    }
+    box.classList.remove('hidden');
+
+    const st = computeUserStreakStats(state.currentUser.id);
+    const numWeeks = 16;
+    const today = new Date();
+    today.setHours(12, 0, 0, 0);
+    // Căn cột cuối kết thúc ở Chủ nhật của tuần hiện tại (hoặc thứ 7) -> dùng Thứ 2..Chủ nhật
+    const dayOfWeekMon0 = (today.getDay() + 6) % 7; // Mon=0 ... Sun=6
+    const startDate = new Date(today);
+    startDate.setDate(today.getDate() - dayOfWeekMon0 - (numWeeks - 1) * 7);
+
+    const weeks = [];
+    const monthLabels = [];
+    let lastMonth = -1;
+
+    for (let w = 0; w < numWeeks; w++) {
+        const col = [];
+        for (let d = 0; d < 7; d++) {
+            const cellDate = new Date(startDate);
+            cellDate.setDate(startDate.getDate() + w * 7 + d);
+            const isFuture = cellDate.getTime() > today.getTime();
+            const dk = getLocalDateKey(cellDate);
+            const count = isFuture ? 0 : (st.activeMap[dk] || 0);
+            const level = isFuture ? -1 : (count === 0 ? 0 : (count <= 2 ? 1 : (count <= 5 ? 2 : (count <= 9 ? 3 : 4))));
+            if (d === 0) {
+                const m = cellDate.getMonth();
+                if (m !== lastMonth) {
+                    monthLabels.push({ weekIdx: w, label: `Th${m + 1}` });
+                    lastMonth = m;
+                }
+            }
+            col.push({
+                dk,
+                dateStr: cellDate.toLocaleDateString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }),
+                count,
+                level,
+                isToday: dk === getLocalDateKey(today),
+                isFuture
+            });
+        }
+        weeks.push(col);
+    }
+
+    const monthHeaderCells = Array.from({ length: numWeeks }, (_, wi) => {
+        const found = monthLabels.find(m => m.weekIdx === wi);
+        return `<div class="hm-month-cell">${found ? found.label : ''}</div>`;
+    }).join('');
+
+    box.innerHTML = `
+        <div class="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm mb-6 animate-fade-in">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+                <div class="flex items-center gap-3.5">
+                    <div class="w-12 h-12 rounded-2xl ${st.studiedToday ? 'bg-gradient-to-br from-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/25' : 'bg-amber-50 border border-amber-200 text-amber-600'} flex items-center justify-center text-2xl shrink-0">
+                        <i class="fa-solid fa-fire"></i>
+                    </div>
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h3 class="text-base sm:text-lg font-extrabold text-slate-900">Chuỗi ngày học & Bản đồ chăm chỉ</h3>
+                            ${st.studiedToday
+                                ? '<span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold"><i class="fa-solid fa-check mr-1"></i>Đã giữ lửa hôm nay</span>'
+                                : '<span class="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-bold">Hôm nay chưa học</span>'}
+                        </div>
+                        <p class="text-xs text-slate-500 mt-0.5">Mỗi lượt ôn tập, nghe chép, đọc Micro hoặc làm bài tập Quy tắc đều được ghi nhận trên biểu đồ 16 tuần gần nhất.</p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2.5 shrink-0">
+                    <div class="px-3.5 py-2.5 rounded-2xl bg-orange-50/90 border border-orange-200/80 text-center">
+                        <div class="text-[10px] font-bold uppercase text-orange-600">Chuỗi hiện tại</div>
+                        <div class="text-lg sm:text-xl font-black text-orange-600 leading-tight mt-0.5">${st.currentStreak} <span class="text-xs font-bold">ngày</span></div>
+                    </div>
+                    <div class="px-3.5 py-2.5 rounded-2xl bg-amber-50/90 border border-amber-200/80 text-center">
+                        <div class="text-[10px] font-bold uppercase text-amber-700">Kỷ lục</div>
+                        <div class="text-lg sm:text-xl font-black text-amber-700 leading-tight mt-0.5">${st.longestStreak} <span class="text-xs font-bold">ngày</span></div>
+                    </div>
+                    <div class="px-3.5 py-2.5 rounded-2xl bg-emerald-50/90 border border-emerald-200/80 text-center">
+                        <div class="text-[10px] font-bold uppercase text-emerald-700">Tổng ngày học</div>
+                        <div class="text-lg sm:text-xl font-black text-emerald-700 leading-tight mt-0.5">${st.totalActiveDays}</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="pt-5 overflow-x-auto">
+                <div class="inline-flex flex-col gap-1.5 min-w-[540px]">
+                    <div class="flex items-center gap-1 pl-8">
+                        ${monthHeaderCells}
+                    </div>
+                    <div class="flex gap-1.5">
+                        <div class="flex flex-col justify-between py-0.5 text-[10px] font-bold text-slate-400 w-6 shrink-0 select-none">
+                            <span>T2</span>
+                            <span>T4</span>
+                            <span>T6</span>
+                            <span>CN</span>
+                        </div>
+                        <div class="flex gap-1">
+                            ${weeks.map(col => `
+                                <div class="flex flex-col gap-1">
+                                    ${col.map(cell => {
+                                        if (cell.isFuture) {
+                                            return '<div class="hm-cell hm-future"></div>';
+                                        }
+                                        const tip = `${cell.dateStr}: ${cell.count > 0 ? `${cell.count} hoạt động học` : 'Chưa có hoạt động'}`;
+                                        return `<div class="hm-cell hm-lvl-${cell.level} ${cell.isToday ? 'hm-today' : ''}" title="${escapeHtml(tip)}"></div>`;
+                                    }).join('')}
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                <span>Tổng cộng <b class="text-slate-800">${st.totalActivities}</b> lượt hoạt động học tập đã ghi nhận.</span>
+                <div class="flex items-center gap-1.5">
+                    <span>Ít</span>
+                    <span class="hm-cell hm-lvl-0"></span>
+                    <span class="hm-cell hm-lvl-1"></span>
+                    <span class="hm-cell hm-lvl-2"></span>
+                    <span class="hm-cell hm-lvl-3"></span>
+                    <span class="hm-cell hm-lvl-4"></span>
+                    <span>Nhiều</span>
+                </div>
+            </div>
+        </div>
+    `;
 }
 
 window.handleUpdateProfile = async function(e) {
@@ -903,7 +1207,7 @@ window.handleUpdateProfile = async function(e) {
 // 10. ADMIN DASHBOARD & GRANULAR PERMISSION MANAGEMENT
 // ============================================================
 export function canAccessAdminFeedbacksTab(user = state.currentUser) {
-    return isAdminUser(user) || hasPerm('moderation', user) || hasPerm('content', user);
+    return isAdminUser(user) || hasPerm('cskh', user);
 }
 
 export function getAllowedAdminTabs() {
@@ -912,13 +1216,14 @@ export function getAllowedAdminTabs() {
     if (hasPerm('moderation')) tabs.push('topics');
     if (isAdminUser()) tabs.push('history');
     if (canAccessAdminFeedbacksTab()) tabs.push('feedbacks');
+    if (isAdminUser()) tabs.push('audit');
     return tabs;
 }
 
 window.switchAdminTab = function(tab) {
     const allowed = getAllowedAdminTabs();
     if (allowed.length === 0) {
-        navigateTo('my-topics');
+        navigateTo(getDefaultHomeView(state.currentUser));
         return;
     }
     if (!allowed.includes(tab)) {
@@ -931,10 +1236,12 @@ window.switchAdminTab = function(tab) {
     const topicsPanel = document.getElementById('admin-panel-topics');
     const historyPanel = document.getElementById('admin-panel-history');
     const feedbacksPanel = document.getElementById('admin-panel-feedbacks');
+    const auditPanel = document.getElementById('admin-panel-audit');
     const usersTab = document.getElementById('admin-tab-users');
     const topicsTab = document.getElementById('admin-tab-topics');
     const historyTab = document.getElementById('admin-tab-history');
     const feedbacksTab = document.getElementById('admin-tab-feedbacks');
+    const auditTab = document.getElementById('admin-tab-audit');
 
     const activeCls = 'px-4 py-2 rounded-xl text-sm font-semibold transition-all bg-brand-600 text-white shadow-sm';
     const inactiveCls = 'px-4 py-2 rounded-xl text-sm font-semibold transition-all bg-white text-slate-600 border border-slate-200 hover:bg-slate-50';
@@ -944,27 +1251,30 @@ window.switchAdminTab = function(tab) {
     if (topicsPanel) topicsPanel.classList.toggle('hidden', tab !== 'topics' || !hasPerm('moderation'));
     if (historyPanel) historyPanel.classList.toggle('hidden', tab !== 'history' || !isAdminUser());
     if (feedbacksPanel) feedbacksPanel.classList.toggle('hidden', tab !== 'feedbacks' || !canFb);
+    if (auditPanel) auditPanel.classList.toggle('hidden', tab !== 'audit' || !isAdminUser());
 
-    if (usersTab) usersTab.className = (tab === 'users' ? activeCls : inactiveCls) + (hasPerm('accounts') ? '' : ' hidden');
+    if (usersTab) usersTab.className = (tab === 'users' ? activeCls : inactiveCls) + ' inline-flex items-center gap-1.5' + (hasPerm('accounts') ? '' : ' hidden');
     if (topicsTab) topicsTab.className = (tab === 'topics' ? activeCls : inactiveCls) + (hasPerm('moderation') ? '' : ' hidden');
     if (historyTab) historyTab.className = (tab === 'history' ? activeCls : inactiveCls) + (isAdminUser() ? '' : ' hidden');
     if (feedbacksTab) feedbacksTab.className = (tab === 'feedbacks' ? activeCls : inactiveCls) + ' inline-flex items-center gap-1.5' + (canFb ? '' : ' hidden');
+    if (auditTab) auditTab.className = (tab === 'audit' ? activeCls : inactiveCls) + ' inline-flex items-center gap-1.5' + (isAdminUser() ? '' : ' hidden');
 
     if (tab === 'history' && isAdminUser()) renderAdminHistory();
     if (tab === 'feedbacks' && canFb) renderAdminFeedbacks();
+    if (tab === 'audit' && isAdminUser()) renderAdminAuditLogs();
 };
 
 export function renderAdminDashboard() {
     const allowedTabs = getAllowedAdminTabs();
     if (allowedTabs.length === 0) {
-        navigateTo('my-topics');
+        navigateTo(getDefaultHomeView(state.currentUser));
         return;
     }
 
     const isSuperAdmin = isAdminUser();
     const canAccounts = hasPerm('accounts');
     const canModeration = hasPerm('moderation');
-    const canContent = hasPerm('content');
+    const canCskh = hasPerm('cskh');
 
     // Tiêu đề & mô tả theo đúng quyền hiện tại
     const titleEl = document.getElementById('admin-page-title');
@@ -973,18 +1283,27 @@ export function renderAdminDashboard() {
         if (isSuperAdmin) {
             titleEl.innerHTML = '<i class="fa-solid fa-shield-halved text-brand-600"></i> Bảng Điều Khiển Quản Trị (Toàn quyền)';
             subEl.textContent = 'Toàn quyền quản lý tài khoản, phân quyền / cắt chức, kiểm duyệt chủ đề, góp ý và Bảng xếp hạng.';
+        } else if (canCskh && !canAccounts && !canModeration) {
+            titleEl.innerHTML = '<i class="fa-solid fa-headset text-violet-600"></i> Trung tâm Chăm sóc khách hàng (CSKH)';
+            subEl.textContent = 'Xem và phản hồi Góp ý Chủ đề, Hộp thư Hỗ trợ và cài đặt Tin nhắn tự động.';
+        } else if (canAccounts && canModeration && canCskh) {
+            titleEl.innerHTML = '<i class="fa-solid fa-shield-halved text-brand-600"></i> Quản lý Tài khoản, Kiểm duyệt & CSKH';
+            subEl.textContent = 'Bạn được cấp quyền xem danh sách tài khoản, kiểm duyệt chủ đề và xử lý phản hồi khách hàng.';
         } else if (canAccounts && canModeration) {
             titleEl.innerHTML = '<i class="fa-solid fa-shield-halved text-brand-600"></i> Quản lý Tài khoản & Kiểm duyệt';
-            subEl.textContent = 'Bạn được cấp quyền xem danh sách tài khoản, kiểm duyệt chủ đề và xử lý góp ý.';
+            subEl.textContent = 'Bạn được cấp quyền xem danh sách tài khoản và kiểm duyệt chủ đề.';
+        } else if (canAccounts && canCskh) {
+            titleEl.innerHTML = '<i class="fa-solid fa-user-gear text-brand-600"></i> Quản lý Tài khoản & CSKH';
+            subEl.textContent = 'Bạn được cấp quyền xem danh sách tài khoản và xử lý phản hồi, hỗ trợ học viên.';
+        } else if (canModeration && canCskh) {
+            titleEl.innerHTML = '<i class="fa-solid fa-gavel text-amber-600"></i> Kiểm duyệt Chủ đề & CSKH';
+            subEl.textContent = 'Bạn được cấp quyền kiểm duyệt chủ đề và xử lý phản hồi, hỗ trợ học viên.';
         } else if (canAccounts) {
             titleEl.innerHTML = '<i class="fa-solid fa-user-gear text-brand-600"></i> Quản lý Tài khoản';
-            subEl.textContent = 'Bạn được cấp quyền xem danh sách tài khoản trên hệ thống.';
+            subEl.textContent = 'Xem danh sách tài khoản, khóa trực tiếp tài khoản thường và gửi báo cáo xin Admin duyệt khóa tài khoản phân quyền.';
         } else if (canModeration) {
-            titleEl.innerHTML = '<i class="fa-solid fa-gavel text-amber-600"></i> Kiểm duyệt Chủ đề & Góp ý';
-            subEl.textContent = 'Bạn được cấp quyền kiểm duyệt, xóa chủ đề vi phạm và phản hồi góp ý chủ đề.';
-        } else if (canContent) {
-            titleEl.innerHTML = '<i class="fa-regular fa-comments text-emerald-600"></i> Góp ý Nội dung Quy tắc';
-            subEl.textContent = 'Xem và phản hồi các góp ý, báo lỗi từ học viên cho các bài Quy tắc Tiếng Anh.';
+            titleEl.innerHTML = '<i class="fa-solid fa-gavel text-amber-600"></i> Kiểm duyệt Chủ đề';
+            subEl.textContent = 'Bạn được cấp quyền kiểm duyệt, xóa chủ đề vi phạm và xóa các từ bên trong chủ đề.';
         }
     }
 
@@ -1021,7 +1340,7 @@ export function renderAdminDashboard() {
     }
     switchAdminTab(state.currentAdminTab);
 
-    // 1. Render bảng Tài khoản (Chỉ khi có quyền accounts)
+    // 1. Render bảng Tài khoản & khu vực Yêu cầu khóa tài khoản phân quyền (Chỉ khi có quyền accounts)
     const usersTbody = document.getElementById('admin-users-tbody');
     const readonlyBanner = document.getElementById('admin-users-readonly-banner');
     const thPwd = document.getElementById('admin-th-pwd');
@@ -1029,14 +1348,71 @@ export function renderAdminDashboard() {
 
     if (readonlyBanner) readonlyBanner.classList.toggle('hidden', isSuperAdmin || !canAccounts);
     if (thPwd) thPwd.classList.toggle('hidden', !isSuperAdmin);
-    if (thActions) thActions.classList.toggle('hidden', !isSuperAdmin);
+    if (thActions) thActions.classList.toggle('hidden', !(isSuperAdmin || canAccounts));
+
+    if (canAccounts) {
+        renderAdminLockRequestsSection();
+        switchAdminUsersSubtab(isSuperAdmin ? (state.currentAdminUsersSubtab || 'active') : 'active');
+    } else {
+        document.getElementById('admin-lock-requests-section')?.classList.add('hidden');
+        document.getElementById('admin-users-subtabs')?.classList.add('hidden');
+        document.getElementById('admin-users-deleted-card')?.classList.add('hidden');
+    }
 
     if (canAccounts && usersTbody) {
         usersTbody.innerHTML = state.appUsers.map(u => {
             const isSelf = state.currentUser && u.id === state.currentUser.id;
             const isTargetAdmin = u.role === 'admin';
-            const targetHasPerms = isTargetAdmin || hasAnySubPerm(u);
+            const targetHasSubPerms = !isTargetAdmin && hasAnySubPerm(u);
+            const targetHasPerms = isTargetAdmin || targetHasSubPerms;
+            const hasPendingLockReq = (state.appLockRequests || []).some(r => r.targetUserId === u.id && r.status === 'pending');
             const ipDisplay = u.lastIp || 'Chưa ghi nhận';
+
+            let actionsHtml = '';
+            if (isSuperAdmin) {
+                actionsHtml = isSelf ? '<span class="text-xs text-slate-400 italic">Tài khoản hiện tại</span>' : `
+                    <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        <button onclick="openPermModal('${escapeJs(u.id)}')" class="px-2.5 py-1.5 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200/70 text-xs font-bold transition-all flex items-center gap-1" title="Phân 4 quyền hoặc lên Admin">
+                            <i class="fa-solid fa-user-shield text-[11px]"></i> Phân quyền
+                        </button>
+                        ${targetHasPerms ? `
+                            <button onclick="adminRevokeAllPermissions('${escapeJs(u.id)}')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/70 text-xs font-bold transition-all" title="Cắt toàn bộ quyền hạn về Học viên thường">
+                                Cắt chức
+                            </button>
+                        ` : ''}
+                        <button onclick="adminToggleLock('${escapeJs(u.id)}')" class="px-2.5 py-1.5 rounded-lg ${u.locked ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700' : 'bg-amber-50 hover:bg-amber-100 text-amber-700'} text-xs font-semibold transition-all">
+                            ${u.locked ? 'Mở khóa' : 'Khóa'}
+                        </button>
+                        <button onclick="adminDeleteUser('${escapeJs(u.id)}')" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all" title="Xóa tài khoản">
+                            <i class="fa-solid fa-trash text-xs"></i>
+                        </button>
+                    </div>
+                `;
+            } else {
+                // Quyền Quản lý tài khoản (accounts): khóa trực tiếp tài khoản thường; báo cáo lý do chờ Admin duyệt với tài khoản phân quyền
+                if (isSelf) {
+                    actionsHtml = '<span class="text-xs text-slate-400 italic">Tài khoản hiện tại</span>';
+                } else if (isTargetAdmin) {
+                    actionsHtml = '<span class="text-xs text-indigo-500 font-semibold">Quản trị viên</span>';
+                } else if (!targetHasSubPerms) {
+                    actionsHtml = `
+                        <button onclick="adminToggleLock('${escapeJs(u.id)}')" class="px-2.5 py-1.5 rounded-lg ${u.locked ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700' : 'bg-amber-50 hover:bg-amber-100 text-amber-700'} text-xs font-semibold transition-all">
+                            ${u.locked ? 'Mở khóa' : 'Khóa'}
+                        </button>
+                    `;
+                } else if (u.locked) {
+                    actionsHtml = '<span class="text-xs text-rose-500 font-semibold">Đã khóa (Admin mở)</span>';
+                } else if (hasPendingLockReq) {
+                    actionsHtml = '<span class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200/80 text-xs font-bold"><i class="fa-solid fa-hourglass-half text-[10px]"></i> Chờ Admin duyệt</span>';
+                } else {
+                    actionsHtml = `
+                        <button onclick="openLockRequestModal('${escapeJs(u.id)}')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/80 text-xs font-bold transition-all inline-flex items-center gap-1" title="Gửi báo cáo lý do muốn khóa tài khoản được phân quyền lên Admin duyệt">
+                            <i class="fa-solid fa-flag text-[10px]"></i> Yêu cầu khóa
+                        </button>
+                    `;
+                }
+            }
+
             return `
                 <tr class="hover:bg-slate-50/70 transition-colors">
                     <td class="py-3.5 px-5">
@@ -1074,28 +1450,9 @@ export function renderAdminDashboard() {
                             ${u.locked ? 'Đã khóa' : 'Hoạt động'}
                         </span>
                     </td>
-                    ${isSuperAdmin ? `
-                        <td class="py-3.5 px-5 text-right">
-                            ${isSelf ? '<span class="text-xs text-slate-400 italic">Tài khoản hiện tại</span>' : `
-                                <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
-                                    <button onclick="openPermModal('${escapeJs(u.id)}')" class="px-2.5 py-1.5 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200/70 text-xs font-bold transition-all flex items-center gap-1" title="Phân 3 quyền hoặc lên Admin">
-                                        <i class="fa-solid fa-user-shield text-[11px]"></i> Phân quyền
-                                    </button>
-                                    ${targetHasPerms ? `
-                                        <button onclick="adminRevokeAllPermissions('${escapeJs(u.id)}')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/70 text-xs font-bold transition-all" title="Cắt toàn bộ quyền hạn về Học viên thường">
-                                            Cắt chức
-                                        </button>
-                                    ` : ''}
-                                    <button onclick="adminToggleLock('${escapeJs(u.id)}')" class="px-2.5 py-1.5 rounded-lg ${u.locked ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700' : 'bg-amber-50 hover:bg-amber-100 text-amber-700'} text-xs font-semibold transition-all">
-                                        ${u.locked ? 'Mở khóa' : 'Khóa'}
-                                    </button>
-                                    <button onclick="adminDeleteUser('${escapeJs(u.id)}')" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all" title="Xóa tài khoản">
-                                        <i class="fa-solid fa-trash text-xs"></i>
-                                    </button>
-                                </div>
-                            `}
-                        </td>
-                    ` : ''}
+                    <td class="py-3.5 px-5 text-right">
+                        ${actionsHtml}
+                    </td>
                 </tr>
             `;
         }).join('');
@@ -1143,6 +1500,10 @@ export function renderAdminDashboard() {
     if (canAccessAdminFeedbacksTab() && state.currentAdminTab === 'feedbacks') {
         renderAdminFeedbacks();
     }
+    // 5. Nhật ký hoạt động quản trị (Chỉ dành cho Admin)
+    if (isSuperAdmin && state.currentAdminTab === 'audit') {
+        renderAdminAuditLogs();
+    }
 }
 
 window.openPermModal = function(userId) {
@@ -1170,6 +1531,7 @@ window.openPermModal = function(userId) {
     document.getElementById('perm-chk-accounts').checked = isTargetAdmin || perms.accounts;
     document.getElementById('perm-chk-moderation').checked = isTargetAdmin || perms.moderation;
     document.getElementById('perm-chk-content').checked = isTargetAdmin || perms.content;
+    document.getElementById('perm-chk-cskh').checked = isTargetAdmin || perms.cskh;
 
     onPermModalAdminToggle();
     document.getElementById('perm-modal').classList.remove('hidden');
@@ -1188,6 +1550,7 @@ window.onPermModalAdminToggle = function() {
         document.getElementById('perm-chk-accounts').checked = true;
         document.getElementById('perm-chk-moderation').checked = true;
         document.getElementById('perm-chk-content').checked = true;
+        document.getElementById('perm-chk-cskh').checked = true;
     }
 };
 
@@ -1197,6 +1560,7 @@ window.setAllModalPerms = function(val) {
     document.getElementById('perm-chk-accounts').checked = Boolean(val);
     document.getElementById('perm-chk-moderation').checked = Boolean(val);
     document.getElementById('perm-chk-content').checked = Boolean(val);
+    document.getElementById('perm-chk-cskh').checked = Boolean(val);
     onPermModalAdminToggle();
 };
 
@@ -1212,11 +1576,12 @@ window.handleSaveUserPermissions = async function(e) {
 
     const makeAdmin = document.getElementById('perm-chk-admin').checked;
     const newPerms = makeAdmin
-        ? { accounts: true, moderation: true, content: true }
+        ? { accounts: true, moderation: true, content: true, cskh: true }
         : {
             accounts: document.getElementById('perm-chk-accounts').checked,
             moderation: document.getElementById('perm-chk-moderation').checked,
-            content: document.getElementById('perm-chk-content').checked
+            content: document.getElementById('perm-chk-content').checked,
+            cskh: document.getElementById('perm-chk-cskh').checked
         };
 
     const updatedUser = {
@@ -1226,6 +1591,7 @@ window.handleSaveUserPermissions = async function(e) {
     };
 
     await saveUserDoc(updatedUser);
+    await recordAdminAuditLog('perm_change', `${u.displayName} (@${u.username})`, `Quyền mới: ${getUserRoleSummaryText(updatedUser)}`);
     closeModal('perm-modal');
     renderAdminDashboard();
     showToast(`Đã cập nhật quyền cho ${u.displayName}: ${getUserRoleSummaryText(updatedUser)}.`, 'success');
@@ -1246,8 +1612,9 @@ window.adminRevokeAllPermissions = function(userId) {
             await saveUserDoc({
                 ...u,
                 role: 'user',
-                permissions: { accounts: false, moderation: false, content: false }
+                permissions: { accounts: false, moderation: false, content: false, cskh: false }
             });
+            await recordAdminAuditLog('perm_revoke', `${u.displayName} (@${u.username})`, `Thu hồi quyền cũ: ${getUserRoleSummaryText(u)}`);
             renderAdminDashboard();
             showToast(`Đã cắt toàn bộ quyền hạn của ${u.displayName}.`, 'success');
         }
@@ -1373,23 +1740,453 @@ window.adminToggleRole = async function(userId) {
     if (!u || (state.currentUser && u.id === state.currentUser.id)) return;
     const newRole = u.role === 'admin' ? 'user' : 'admin';
     const newPerms = newRole === 'admin'
-        ? { accounts: true, moderation: true, content: true }
-        : { accounts: false, moderation: false, content: false };
+        ? { accounts: true, moderation: true, content: true, cskh: true }
+        : { accounts: false, moderation: false, content: false, cskh: false };
     await saveUserDoc({ ...u, role: newRole, permissions: newPerms });
     renderAdminDashboard();
     showToast(`Đã đổi vai trò của ${u.displayName} thành ${newRole === 'admin' ? 'Quản trị viên' : 'Học viên'}.`, 'success');
 };
 
 window.adminToggleLock = async function(userId) {
-    if (!isAdminUser()) {
-        showToast('Chỉ tài khoản Admin mới có quyền khóa/mở khóa tài khoản!', 'error');
+    const isSuper = isAdminUser();
+    const canAcc = hasPerm('accounts');
+    if (!isSuper && !canAcc) {
+        showToast('Bạn không có quyền khóa/mở khóa tài khoản!', 'error');
         return;
     }
     const u = state.appUsers.find(x => x.id === userId);
     if (!u || (state.currentUser && u.id === state.currentUser.id)) return;
-    await saveUserDoc({ ...u, locked: !u.locked });
+
+    if (!isSuper) {
+        if (u.role === 'admin') {
+            showToast('Không thể khóa tài khoản Admin!', 'error');
+            return;
+        }
+        if (hasAnySubPerm(u)) {
+            if (!u.locked) {
+                openLockRequestModal(userId);
+            } else {
+                showToast('Chỉ tài khoản Admin mới có quyền mở khóa tài khoản được phân quyền!', 'error');
+            }
+            return;
+        }
+    }
+
+    const nextLocked = !u.locked;
+    await saveUserDoc({ ...u, locked: nextLocked });
+    await recordAdminAuditLog(
+        nextLocked ? 'user_lock' : 'user_unlock',
+        `${u.displayName} (@${u.username})`,
+        nextLocked ? 'Khóa trực tiếp tài khoản' : 'Mở khóa tài khoản'
+    );
+
+    // Nếu Admin trực tiếp khóa 1 tài khoản đang có yêu cầu chờ duyệt -> tự đánh dấu đã duyệt
+    if (isSuper && nextLocked) {
+        const pendingForTarget = (state.appLockRequests || []).filter(r => r.targetUserId === u.id && r.status === 'pending');
+        for (const req of pendingForTarget) {
+            await saveLockRequestDoc({
+                ...req,
+                status: 'approved',
+                reviewedBy: state.currentUser.displayName || state.currentUser.username,
+                reviewedAt: new Date().toISOString()
+            });
+        }
+    }
+
+    updateAdminFeedbackBadge();
     renderAdminDashboard();
     showToast(u.locked ? `Đã mở khóa tài khoản ${u.displayName}.` : `Đã khóa tài khoản ${u.displayName}.`, 'info');
+};
+
+window.openLockRequestModal = function(userId) {
+    if (!hasPerm('accounts') || isAdminUser()) return;
+    const u = state.appUsers.find(x => x.id === userId);
+    if (!u || (state.currentUser && u.id === state.currentUser.id)) return;
+    if (u.role === 'admin') {
+        showToast('Không thể gửi yêu cầu khóa tài khoản Admin!', 'error');
+        return;
+    }
+    if (!hasAnySubPerm(u)) {
+        showToast('Đây là tài khoản thường, bạn có thể khóa trực tiếp ngay trên bảng!', 'info');
+        return;
+    }
+    if (u.locked) {
+        showToast('Tài khoản này đã bị khóa rồi.', 'info');
+        return;
+    }
+    const existingPending = (state.appLockRequests || []).find(r => r.targetUserId === u.id && r.status === 'pending');
+    if (existingPending) {
+        showToast('Đã có báo cáo yêu cầu khóa tài khoản này đang chờ Admin duyệt!', 'info');
+        return;
+    }
+
+    document.getElementById('lock-req-uid').value = u.id;
+    renderAvatarElement(document.getElementById('lock-req-avatar'), u);
+    document.getElementById('lock-req-name').textContent = u.displayName || u.username;
+    document.getElementById('lock-req-username').textContent = '@' + (u.username || '');
+    const permsEl = document.getElementById('lock-req-perms');
+    if (permsEl) permsEl.innerHTML = renderUserPermBadgesHtml(u);
+    const reasonEl = document.getElementById('lock-req-reason');
+    if (reasonEl) reasonEl.value = '';
+    document.getElementById('lock-request-modal')?.classList.remove('hidden');
+    setTimeout(() => reasonEl?.focus(), 60);
+};
+
+window.handleSubmitLockRequest = async function(e) {
+    e.preventDefault();
+    if (!hasPerm('accounts') || isAdminUser() || !state.currentUser) return;
+    const uid = (document.getElementById('lock-req-uid')?.value || '').trim();
+    const reason = (document.getElementById('lock-req-reason')?.value || '').trim().slice(0, 600);
+    const u = state.appUsers.find(x => x.id === uid);
+    if (!u || !reason) {
+        showToast('Vui lòng nhập đầy đủ lý do muốn khóa tài khoản!', 'error');
+        return;
+    }
+    if (u.role === 'admin' || !hasAnySubPerm(u) || u.locked) {
+        closeModal('lock-request-modal');
+        return;
+    }
+    const existingPending = (state.appLockRequests || []).find(r => r.targetUserId === u.id && r.status === 'pending');
+    if (existingPending) {
+        closeModal('lock-request-modal');
+        showToast('Tài khoản này đã có yêu cầu khóa đang chờ Admin duyệt!', 'info');
+        return;
+    }
+
+    const reqObj = {
+        id: 'lreq_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        targetUserId: u.id,
+        targetUsername: u.username || '',
+        targetDisplayName: u.displayName || u.username || '',
+        targetPerms: getUserPerms(u),
+        requesterId: state.currentUser.id,
+        requesterUsername: state.currentUser.username || '',
+        requesterDisplayName: state.currentUser.displayName || state.currentUser.username || '',
+        reason,
+        status: 'pending',
+        reviewedBy: '',
+        reviewedAt: '',
+        createdAt: new Date().toISOString()
+    };
+
+    await saveLockRequestDoc(reqObj);
+    await recordAdminAuditLog('lock_req_create', `${u.displayName} (@${u.username})`, `Lý do đề xuất khóa: ${reason}`);
+    closeModal('lock-request-modal');
+    updateAdminFeedbackBadge();
+    renderAdminDashboard();
+    showToast(`Đã gửi báo cáo yêu cầu khóa "${u.displayName}" lên Admin chờ duyệt!`, 'success');
+};
+
+window.approveLockRequest = function(reqId) {
+    if (!isAdminUser()) {
+        showToast('Chỉ tài khoản Admin mới có quyền duyệt khóa tài khoản phân quyền!', 'error');
+        return;
+    }
+    const req = (state.appLockRequests || []).find(r => r.id === reqId);
+    if (!req) return;
+    const targetUser = state.appUsers.find(u => u.id === req.targetUserId);
+    const targetName = targetUser?.displayName || req.targetDisplayName || req.targetUsername;
+
+    openConfirmModal(
+        'Duyệt & Khóa tài khoản?',
+        `Xác nhận duyệt báo cáo và khóa tài khoản được phân quyền "${targetName}" (@${req.targetUsername}) ngay lập tức?`,
+        async () => {
+            if (targetUser && targetUser.role !== 'admin') {
+                await saveUserDoc({ ...targetUser, locked: true });
+            }
+            const nowIso = new Date().toISOString();
+            const reviewer = state.currentUser.displayName || state.currentUser.username;
+            const samePending = (state.appLockRequests || []).filter(r => r.targetUserId === req.targetUserId && r.status === 'pending');
+            for (const item of samePending) {
+                await saveLockRequestDoc({
+                    ...item,
+                    status: 'approved',
+                    reviewedBy: reviewer,
+                    reviewedAt: nowIso
+                });
+            }
+            await recordAdminAuditLog('lock_req_approve', `${targetName} (@${req.targetUsername})`, `Duyệt báo cáo của ${req.requesterDisplayName}: ${req.reason}`);
+            updateAdminFeedbackBadge();
+            renderAdminDashboard();
+            showToast(`Đã duyệt và khóa tài khoản ${targetName}!`, 'success');
+        }
+    );
+};
+
+window.rejectLockRequest = function(reqId) {
+    if (!isAdminUser()) {
+        showToast('Chỉ tài khoản Admin mới có quyền từ chối yêu cầu này!', 'error');
+        return;
+    }
+    const req = (state.appLockRequests || []).find(r => r.id === reqId);
+    if (!req) return;
+    openConfirmModal(
+        'Từ chối yêu cầu khóa?',
+        `Từ chối báo cáo yêu cầu khóa tài khoản "${req.targetDisplayName}" (@${req.targetUsername})? Tài khoản này sẽ tiếp tục hoạt động bình thường.`,
+        async () => {
+            await saveLockRequestDoc({
+                ...req,
+                status: 'rejected',
+                reviewedBy: state.currentUser.displayName || state.currentUser.username,
+                reviewedAt: new Date().toISOString()
+            });
+            await recordAdminAuditLog('lock_req_reject', `${req.targetDisplayName} (@${req.targetUsername})`, `Từ chối báo cáo của ${req.requesterDisplayName}`);
+            updateAdminFeedbackBadge();
+            renderAdminDashboard();
+            showToast(`Đã từ chối yêu cầu khóa tài khoản ${req.targetDisplayName}.`, 'info');
+        }
+    );
+};
+
+window.deleteLockRequestEntry = function(reqId) {
+    const req = (state.appLockRequests || []).find(r => r.id === reqId);
+    if (!req || !state.currentUser) return;
+    const isOwnPending = req.requesterId === state.currentUser.id && req.status === 'pending';
+    if (!isAdminUser() && !isOwnPending) return;
+
+    openConfirmModal(
+        isOwnPending && !isAdminUser() ? 'Hủy yêu cầu khóa?' : 'Xóa báo cáo này?',
+        isOwnPending && !isAdminUser()
+            ? `Hủy báo cáo yêu cầu khóa tài khoản "${req.targetDisplayName}" đang chờ Admin duyệt?`
+            : `Xóa bản ghi yêu cầu khóa tài khoản "${req.targetDisplayName}" khỏi danh sách?`,
+        async () => {
+            await deleteLockRequestDoc(reqId);
+            updateAdminFeedbackBadge();
+            renderAdminDashboard();
+            showToast(isOwnPending && !isAdminUser() ? 'Đã hủy yêu cầu khóa.' : 'Đã xóa bản ghi yêu cầu khóa.', 'info');
+        }
+    );
+};
+
+export function renderAdminLockRequestsSection() {
+    const box = document.getElementById('admin-lock-requests-section');
+    if (!box || !state.currentUser) return;
+
+    const isSuper = isAdminUser();
+    const allReqs = Array.isArray(state.appLockRequests) ? state.appLockRequests : [];
+    const visibleReqs = isSuper
+        ? allReqs
+        : allReqs.filter(r => r.requesterId === state.currentUser.id);
+
+    if (visibleReqs.length === 0) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+    }
+
+    const pendingCount = visibleReqs.filter(r => r.status === 'pending').length;
+    box.classList.remove('hidden');
+
+    const statusBadge = (st) => {
+        if (st === 'approved') return '<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10.5px] font-bold"><i class="fa-solid fa-circle-check mr-1"></i>Đã duyệt khóa</span>';
+        if (st === 'rejected') return '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10.5px] font-bold"><i class="fa-solid fa-circle-xmark mr-1"></i>Đã từ chối</span>';
+        return '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[10.5px] font-bold"><i class="fa-solid fa-hourglass-half mr-1"></i>Chờ Admin duyệt</span>';
+    };
+
+    box.innerHTML = `
+        <div class="px-5 py-3.5 bg-amber-50/70 border-b border-amber-200/80 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-user-lock text-sm"></i>
+                </span>
+                <div>
+                    <div class="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                        <span>${isSuper ? 'Báo cáo yêu cầu khóa tài khoản được phân quyền' : 'Báo cáo yêu cầu khóa bạn đã gửi'}</span>
+                        ${pendingCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10.5px] font-black">${pendingCount} chờ duyệt</span>` : ''}
+                    </div>
+                    <div class="text-[11px] text-slate-500">
+                        ${isSuper ? 'Kiểm tra lý do từ Quản lý tài khoản và quyết định duyệt khóa hoặc từ chối.' : 'Theo dõi trạng thái Admin phê duyệt các yêu cầu khóa tài khoản phân quyền.'}
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="divide-y divide-slate-100 max-h-[340px] overflow-y-auto">
+            ${visibleReqs.map(req => {
+                const liveTarget = state.appUsers.find(u => u.id === req.targetUserId);
+                const liveReqUser = state.appUsers.find(u => u.id === req.requesterId);
+                const tName = liveTarget?.displayName || req.targetDisplayName || req.targetUsername;
+                const tPermsHtml = renderUserPermBadgesHtml(liveTarget || { role: 'user', permissions: req.targetPerms || {} });
+                const rName = liveReqUser?.displayName || req.requesterDisplayName || req.requesterUsername;
+                const timeStr = formatFeedbackTime(req.createdAt);
+                const isPending = req.status === 'pending';
+
+                return `
+                    <div class="p-4 sm:px-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${isPending ? 'bg-amber-50/25' : 'bg-white'}">
+                        <div class="space-y-1.5 min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-2 text-xs">
+                                ${statusBadge(req.status)}
+                                <span class="font-extrabold text-slate-900">${escapeHtml(tName)}</span>
+                                <span class="font-mono text-[11px] text-slate-400">@${escapeHtml(req.targetUsername)}</span>
+                                <div class="inline-flex">${tPermsHtml}</div>
+                            </div>
+                            <div class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-700 whitespace-pre-line leading-relaxed">
+                                <span class="font-bold text-slate-500">Lý do: </span>${escapeHtml(req.reason)}
+                            </div>
+                            <div class="text-[11px] text-slate-400 flex flex-wrap items-center gap-2">
+                                <span><i class="fa-solid fa-user-gear mr-1"></i>Người báo cáo: <b class="text-slate-600">${escapeHtml(rName)}</b></span>
+                                <span>·</span>
+                                <span><i class="fa-regular fa-clock mr-1"></i>${escapeHtml(timeStr)}</span>
+                                ${req.reviewedBy ? `<span>·</span><span>Xử lý bởi <b class="text-slate-600">${escapeHtml(req.reviewedBy)}</b> (${escapeHtml(formatFeedbackTime(req.reviewedAt))})</span>` : ''}
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                            ${(isSuper && isPending) ? `
+                                <button type="button" onclick="approveLockRequest('${escapeJs(req.id)}')" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-xs transition-all inline-flex items-center gap-1">
+                                    <i class="fa-solid fa-lock text-[10px]"></i> Duyệt & Khóa
+                                </button>
+                                <button type="button" onclick="rejectLockRequest('${escapeJs(req.id)}')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all">
+                                    Từ chối
+                                </button>
+                            ` : ''}
+                            ${(!isSuper && isPending) ? `
+                                <button type="button" onclick="deleteLockRequestEntry('${escapeJs(req.id)}')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 text-xs font-bold transition-all">
+                                    Hủy yêu cầu
+                                </button>
+                            ` : ''}
+                            ${(isSuper && !isPending) ? `
+                                <button type="button" onclick="deleteLockRequestEntry('${escapeJs(req.id)}')" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-400 hover:text-rose-600 flex items-center justify-center transition-all" title="Xóa lịch sử yêu cầu này">
+                                    <i class="fa-solid fa-trash-can text-xs"></i>
+                                </button>
+                            ` : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('')}
+        </div>
+    `;
+}
+
+window.switchAdminUsersSubtab = function(subtab = 'active') {
+    const isSuper = isAdminUser();
+    const resolved = (isSuper && subtab === 'deleted') ? 'deleted' : 'active';
+    state.currentAdminUsersSubtab = resolved;
+
+    const subtabsWrap = document.getElementById('admin-users-subtabs');
+    const btnActive = document.getElementById('admin-users-subtab-active');
+    const btnDeleted = document.getElementById('admin-users-subtab-deleted');
+    const activeCard = document.getElementById('admin-users-active-card');
+    const deletedCard = document.getElementById('admin-users-deleted-card');
+    const activeCntEl = document.getElementById('admin-users-active-count');
+    const deletedCntEl = document.getElementById('admin-users-deleted-count');
+
+    if (subtabsWrap) subtabsWrap.classList.toggle('hidden', !isSuper);
+    if (activeCntEl) activeCntEl.textContent = state.appUsers.length;
+    const myDeletedCount = (state.appDeletedUsers || []).filter(d => !d.deletedById || d.deletedById === state.currentUser?.id).length;
+    const totalDeletedCount = (state.appDeletedUsers || []).length;
+    const scopeVal = document.getElementById('admin-deleted-users-scope')?.value || 'mine';
+    const badgeNum = scopeVal === 'mine' ? myDeletedCount : totalDeletedCount;
+    if (deletedCntEl) {
+        deletedCntEl.textContent = totalDeletedCount > 99 ? '99+' : totalDeletedCount;
+        deletedCntEl.classList.toggle('hidden', totalDeletedCount === 0);
+    }
+
+    const actCls = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all inline-flex items-center gap-1.5 bg-white text-brand-700 shadow-xs';
+    const inactCls = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all inline-flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+    if (btnActive) btnActive.className = resolved === 'active' ? actCls : inactCls;
+    if (btnDeleted) btnDeleted.className = resolved === 'deleted' ? actCls : inactCls;
+
+    if (activeCard) activeCard.classList.toggle('hidden', resolved !== 'active');
+    if (deletedCard) deletedCard.classList.toggle('hidden', resolved !== 'deleted' || !isSuper);
+
+    if (isSuper && resolved === 'deleted') {
+        renderAdminDeletedUsers();
+    }
+};
+
+window.renderAdminDeletedUsers = function() {
+    if (!isAdminUser()) return;
+    const tbody = document.getElementById('admin-deleted-users-tbody');
+    const deletedCntEl = document.getElementById('admin-users-deleted-count');
+    const activeCntEl = document.getElementById('admin-users-active-count');
+    const allDeleted = Array.isArray(state.appDeletedUsers) ? state.appDeletedUsers : [];
+
+    if (activeCntEl) activeCntEl.textContent = state.appUsers.length;
+    if (deletedCntEl) {
+        deletedCntEl.textContent = allDeleted.length > 99 ? '99+' : allDeleted.length;
+        deletedCntEl.classList.toggle('hidden', allDeleted.length === 0);
+    }
+    if (!tbody) return;
+
+    const kw = (document.getElementById('admin-deleted-users-search')?.value || '').trim().toLowerCase();
+    const scope = document.getElementById('admin-deleted-users-scope')?.value || 'mine';
+
+    const filtered = allDeleted.filter(u => {
+        if (scope === 'mine' && state.currentUser && u.deletedById && u.deletedById !== state.currentUser.id) {
+            return false;
+        }
+        if (kw) {
+            const hay = `${u.displayName || ''} ${u.username || ''} ${u.deletedBy || ''} ${u.lastIp || ''}`.toLowerCase();
+            if (!hay.includes(kw)) return false;
+        }
+        return true;
+    });
+
+    if (filtered.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="5" class="py-12 px-5 text-center text-sm text-slate-400">
+                    <div class="w-11 h-11 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center text-lg mx-auto mb-2.5">
+                        <i class="fa-solid fa-trash-arrow-up"></i>
+                    </div>
+                    ${allDeleted.length === 0
+                        ? 'Chưa có tài khoản nào bị xóa.'
+                        : (scope === 'mine'
+                            ? 'Không tìm thấy tài khoản nào do bạn xóa khớp với bộ lọc. Thử chuyển sang "Tất cả tài khoản đã xóa".'
+                            : 'Không tìm thấy tài khoản đã xóa nào khớp với từ khóa tìm kiếm.')}
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    tbody.innerHTML = filtered.map(u => {
+        const isDeletedByMe = state.currentUser && (!u.deletedById || u.deletedById === state.currentUser.id);
+        const delTime = u.deletedAt ? formatFeedbackTime(u.deletedAt) : '—';
+        const isTargetAdmin = u.role === 'admin';
+        return `
+            <tr class="hover:bg-slate-50/70 transition-colors">
+                <td class="py-3.5 px-5">
+                    <div class="flex items-center gap-3">
+                        <div class="w-8 h-8 rounded-lg ${isTargetAdmin ? 'bg-indigo-100 text-indigo-700' : 'bg-rose-100 text-rose-700'} font-bold text-xs flex items-center justify-center overflow-hidden shrink-0">
+                            ${(u.avatarUrl && (u.avatarUrl.startsWith('data:image/') || u.avatarUrl.startsWith('https://')))
+                                ? `<img src="${escapeHtml(u.avatarUrl)}" alt="Avatar" class="w-full h-full object-cover">`
+                                : escapeHtml((u.displayName || 'U').charAt(0).toUpperCase())}
+                        </div>
+                        <div class="min-w-0">
+                            <div class="font-bold text-slate-800">${escapeHtml(u.displayName || u.username)}</div>
+                            ${u.lastIp ? `<div class="text-[10.5px] font-mono text-slate-400">IP: ${escapeHtml(u.lastIp)}</div>` : ''}
+                        </div>
+                    </div>
+                </td>
+                <td class="py-3.5 px-5 font-mono text-xs text-slate-700">@${escapeHtml(u.username || '')}</td>
+                <td class="py-3.5 px-5">
+                    ${renderUserPermBadgesHtml(u)}
+                </td>
+                <td class="py-3.5 px-5">
+                    <div class="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+                        <span>${escapeHtml(u.deletedBy || 'Admin')}</span>
+                        ${isDeletedByMe ? '<span class="px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 text-[10px] font-bold">Bạn xóa</span>' : ''}
+                    </div>
+                    <div class="text-[11px] font-mono text-slate-400 mt-0.5">${escapeHtml(delTime)}</div>
+                </td>
+                <td class="py-3.5 px-5 text-right">
+                    <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        <button type="button" onclick="adminRestoreDeletedUser('${escapeJs(u.id)}')"
+                            class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-xs font-bold transition-all inline-flex items-center gap-1"
+                            title="Khôi phục tài khoản này về danh sách hoạt động">
+                            <i class="fa-solid fa-rotate-left text-[11px]"></i> Khôi phục
+                        </button>
+                        <button type="button" onclick="adminPermanentDeleteUser('${escapeJs(u.id)}')"
+                            class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all"
+                            title="Xóa vĩnh viễn khỏi thùng rác">
+                            <i class="fa-solid fa-trash text-xs"></i>
+                        </button>
+                    </div>
+                </td>
+            </tr>
+        `;
+    }).join('');
 };
 
 window.adminDeleteUser = function(userId) {
@@ -1401,11 +2198,85 @@ window.adminDeleteUser = function(userId) {
     if (!u || (state.currentUser && u.id === state.currentUser.id)) return;
     openConfirmModal(
         'Xóa tài khoản?',
-        `Bạn có chắc chắn muốn xóa tài khoản "${u.displayName}" (${u.username}) khỏi hệ thống?`,
+        `Tài khoản "${u.displayName}" (@${u.username}) sẽ bị đăng xuất và chuyển vào mục "Tài khoản đã xóa". Bạn vẫn có thể khôi phục lại bất cứ lúc nào.`,
         async () => {
+            const archivedUser = {
+                ...u,
+                activeSessionId: '',
+                deletedAt: new Date().toISOString(),
+                deletedBy: state.currentUser?.displayName || state.currentUser?.username || 'Admin',
+                deletedById: state.currentUser?.id || ''
+            };
+            await saveDeletedUserDoc(archivedUser);
             await deleteUserDoc(userId);
+            await recordAdminAuditLog('user_delete', `${u.displayName} (@${u.username})`, `Chuyển vào mục Tài khoản đã xóa (Quyền cũ: ${getUserRoleSummaryText(u)})`);
             renderAdminDashboard();
-            showToast('Đã xóa tài khoản.', 'success');
+            renderAdminDeletedUsers();
+            showToast(`Đã xóa "${u.displayName}" — bạn có thể xem & khôi phục ở mục Tài khoản đã xóa.`, 'success');
+        }
+    );
+};
+
+window.adminRestoreDeletedUser = function(userId) {
+    if (!isAdminUser()) {
+        showToast('Chỉ tài khoản Admin mới có quyền khôi phục tài khoản!', 'error');
+        return;
+    }
+    const du = (state.appDeletedUsers || []).find(x => x.id === userId);
+    if (!du) return;
+
+    const normUser = (du.username || '').trim().toLowerCase();
+    const normName = (du.displayName || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+    const conflictUser = state.appUsers.find(u => (u.username || '').trim().toLowerCase() === normUser);
+    if (conflictUser) {
+        showToast(`Không thể khôi phục: Tên đăng nhập "@${du.username}" đang được tài khoản khác sử dụng!`, 'error');
+        return;
+    }
+    const conflictName = state.appUsers.find(u => (u.displayName || '').trim().replace(/\s+/g, ' ').toLowerCase() === normName);
+    if (conflictName) {
+        showToast(`Không thể khôi phục: Tên hiển thị "${du.displayName}" đang được tài khoản khác sử dụng!`, 'error');
+        return;
+    }
+
+    openConfirmModal(
+        'Khôi phục tài khoản?',
+        `Khôi phục tài khoản "${du.displayName}" (@${du.username}) trở lại hệ thống với đầy đủ mật khẩu, hồ sơ và quyền hạn cũ?`,
+        async () => {
+            const restored = { ...du };
+            delete restored.deletedAt;
+            delete restored.deletedBy;
+            delete restored.deletedById;
+            restored.activeSessionId = '';
+            restored.restoredAt = new Date().toISOString();
+            restored.restoredBy = state.currentUser?.displayName || state.currentUser?.username || 'Admin';
+
+            await saveUserDoc(restored);
+            await deleteDeletedUserDoc(userId);
+            await recordAdminAuditLog('user_restore', `${restored.displayName} (@${restored.username})`, `Khôi phục từ mục Tài khoản đã xóa`);
+            renderAdminDashboard();
+            renderAdminDeletedUsers();
+            showToast(`Đã khôi phục thành công tài khoản "${restored.displayName}"!`, 'success');
+        }
+    );
+};
+
+window.adminPermanentDeleteUser = function(userId) {
+    if (!isAdminUser()) {
+        showToast('Chỉ tài khoản Admin mới có quyền xóa vĩnh viễn!', 'error');
+        return;
+    }
+    const du = (state.appDeletedUsers || []).find(x => x.id === userId);
+    if (!du) return;
+
+    openConfirmModal(
+        'Xóa vĩnh viễn tài khoản?',
+        `Xóa vĩnh viễn "${du.displayName}" (@${du.username}) khỏi danh sách đã xóa? Thao tác này KHÔNG thể khôi phục lại!`,
+        async () => {
+            await deleteDeletedUserDoc(userId);
+            await recordAdminAuditLog('user_perm_delete', `${du.displayName} (@${du.username})`, `Xóa vĩnh viễn khỏi thùng rác`);
+            renderAdminDeletedUsers();
+            showToast(`Đã xóa vĩnh viễn tài khoản "${du.displayName}".`, 'info');
         }
     );
 };
@@ -1418,8 +2289,116 @@ window.adminToggleTopicPublic = async function(topicId) {
     const t = state.appTopics.find(x => x.id === topicId);
     if (!t) return;
     await saveTopicDoc({ ...t, isPublic: !t.isPublic });
+    await recordAdminAuditLog('topic_visibility', t.title || topicId, t.isPublic ? 'Chuyển sang Riêng tư' : 'Chuyển sang Công khai');
     renderAdminDashboard();
     showToast(t.isPublic ? 'Đã chuyển chủ đề sang Riêng tư.' : 'Đã bật Công khai cho chủ đề.', 'success');
+};
+
+
+
+// ---------------- NHẬT KÝ HOẠT ĐỘNG QUẢN TRỊ (AUDIT LOG - ADMIN ONLY) ----------------
+const AUDIT_ACTION_META = {
+    perm_change:      { label: 'Phân quyền',         cat: 'perm',   icon: 'fa-user-shield',      cls: 'bg-indigo-50 text-indigo-700 border-indigo-200/80' },
+    perm_revoke:      { label: 'Cắt chức',           cat: 'perm',   icon: 'fa-user-slash',       cls: 'bg-rose-50 text-rose-700 border-rose-200/80' },
+    user_lock:        { label: 'Khóa tài khoản',     cat: 'lock',   icon: 'fa-lock',             cls: 'bg-amber-50 text-amber-800 border-amber-200/80' },
+    user_unlock:      { label: 'Mở khóa tài khoản',  cat: 'lock',   icon: 'fa-lock-open',        cls: 'bg-emerald-50 text-emerald-700 border-emerald-200/80' },
+    lock_req_create:  { label: 'Báo cáo xin khóa',   cat: 'lock',   icon: 'fa-flag',             cls: 'bg-orange-50 text-orange-700 border-orange-200/80' },
+    lock_req_approve: { label: 'Duyệt khóa TK',      cat: 'lock',   icon: 'fa-circle-check',     cls: 'bg-rose-50 text-rose-700 border-rose-200/80' },
+    lock_req_reject:  { label: 'Từ chối xin khóa',   cat: 'lock',   icon: 'fa-circle-xmark',     cls: 'bg-slate-100 text-slate-600 border-slate-200' },
+    user_delete:      { label: 'Xóa tài khoản',      cat: 'user',   icon: 'fa-user-minus',       cls: 'bg-rose-50 text-rose-700 border-rose-200/80' },
+    user_restore:     { label: 'Khôi phục TK',       cat: 'user',   icon: 'fa-trash-arrow-up',   cls: 'bg-emerald-50 text-emerald-700 border-emerald-200/80' },
+    user_perm_delete: { label: 'Xóa vĩnh viễn TK',   cat: 'user',   icon: 'fa-skull-crossbones', cls: 'bg-red-100 text-red-800 border-red-200' },
+    topic_delete:     { label: 'Xóa chủ đề',         cat: 'topic',  icon: 'fa-folder-minus',     cls: 'bg-rose-50 text-rose-700 border-rose-200/80' },
+    topic_visibility: { label: 'Đổi chế độ chủ đề',  cat: 'topic',  icon: 'fa-globe',            cls: 'bg-sky-50 text-sky-700 border-sky-200/80' },
+    word_delete:      { label: 'Xóa từ vựng',        cat: 'topic',  icon: 'fa-eraser',           cls: 'bg-amber-50 text-amber-700 border-amber-200/80' },
+    rule_create:      { label: 'Thêm Quy tắc',       cat: 'rule',   icon: 'fa-book-medical',     cls: 'bg-emerald-50 text-emerald-700 border-emerald-200/80' },
+    rule_edit:        { label: 'Sửa Quy tắc',        cat: 'rule',   icon: 'fa-pen-to-square',    cls: 'bg-blue-50 text-brand-700 border-blue-200/80' },
+    rule_delete:      { label: 'Xóa Quy tắc',        cat: 'rule',   icon: 'fa-book-skull',       cls: 'bg-rose-50 text-rose-700 border-rose-200/80' }
+};
+
+window.renderAdminAuditLogs = function() {
+    if (!isAdminUser()) return;
+    const tbody = document.getElementById('admin-audit-tbody');
+    const countEl = document.getElementById('admin-audit-total-count');
+    if (!tbody) return;
+
+    const logs = Array.isArray(state.appAuditLogs) ? state.appAuditLogs : [];
+    const catFilter = document.getElementById('admin-audit-cat-filter')?.value || 'all';
+    const kw = (document.getElementById('admin-audit-search')?.value || '').trim().toLowerCase();
+
+    const filtered = logs.filter(item => {
+        const meta = AUDIT_ACTION_META[item.actionKey] || { label: item.actionKey, cat: 'other' };
+        if (catFilter !== 'all' && meta.cat !== catFilter) return false;
+        if (kw) {
+            const hay = `${item.actorName || ''} ${item.actorUsername || ''} ${item.actorRole || ''} ${meta.label} ${item.targetLabel || ''} ${item.detail || ''}`.toLowerCase();
+            if (!hay.includes(kw)) return false;
+        }
+        return true;
+    });
+
+    if (countEl) countEl.textContent = filtered.length;
+
+    if (filtered.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="5" class="py-12 px-5 text-center text-sm text-slate-400">
+                    <div class="w-11 h-11 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center text-lg mx-auto mb-2">
+                        <i class="fa-solid fa-clipboard-list"></i>
+                    </div>
+                    ${logs.length === 0
+                        ? 'Chưa có hoạt động quản trị nào được ghi nhận.'
+                        : 'Không tìm thấy dòng nhật ký nào khớp với bộ lọc hiện tại.'}
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    tbody.innerHTML = filtered.map(item => {
+        const meta = AUDIT_ACTION_META[item.actionKey] || { label: item.actionKey || 'Thao tác', icon: 'fa-bolt', cls: 'bg-slate-100 text-slate-700 border-slate-200' };
+        const timeStr = item.createdAt ? new Date(item.createdAt).toLocaleString('vi-VN') : '—';
+        return `
+            <tr class="hover:bg-slate-50/70 transition-colors">
+                <td class="py-3.5 px-5 text-xs font-mono text-slate-500 whitespace-nowrap">${escapeHtml(timeStr)}</td>
+                <td class="py-3.5 px-5">
+                    <div class="font-bold text-slate-800 text-xs sm:text-sm">${escapeHtml(item.actorName || 'Quản trị')}</div>
+                    <div class="text-[11px] text-slate-400 flex flex-wrap items-center gap-1 mt-0.5">
+                        ${item.actorUsername ? `<span class="font-mono">@${escapeHtml(item.actorUsername)}</span>` : ''}
+                        <span class="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">${escapeHtml(item.actorRole || '')}</span>
+                    </div>
+                </td>
+                <td class="py-3.5 px-5 whitespace-nowrap">
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-bold ${meta.cls}">
+                        <i class="fa-solid ${meta.icon} text-[10px]"></i>
+                        <span>${escapeHtml(meta.label)}</span>
+                    </span>
+                </td>
+                <td class="py-3.5 px-5 font-bold text-slate-800 text-xs sm:text-sm max-w-[220px] truncate" title="${escapeHtml(item.targetLabel || '')}">
+                    ${escapeHtml(item.targetLabel || '—')}
+                </td>
+                <td class="py-3.5 px-5 text-xs text-slate-600 max-w-sm break-words leading-relaxed">
+                    ${escapeHtml(item.detail || '—')}
+                </td>
+            </tr>
+        `;
+    }).join('');
+};
+
+window.confirmClearAdminAuditLogs = function() {
+    if (!isAdminUser()) return;
+    if (!state.appAuditLogs || state.appAuditLogs.length === 0) {
+        showToast('Nhật ký hoạt động quản trị hiện đang trống.', 'info');
+        return;
+    }
+    openConfirmModal(
+        'Xóa nhật ký quản trị?',
+        `Bạn có chắc chắn muốn xóa toàn bộ ${state.appAuditLogs.length} bản ghi nhật ký hoạt động quản trị?`,
+        async () => {
+            await clearAllAuditLogsDoc();
+            renderAdminAuditLogs();
+            showToast('Đã xóa sạch nhật ký hoạt động quản trị.', 'success');
+        }
+    );
 };
 
 window.toggleAdminUserPassword = function(userId, btnEl) {
@@ -1909,14 +2888,29 @@ export function stopChillMusicRuntime() {
     updateMusicUI();
 }
 
+let chillMusicMicMuted = false;
+
+export function setChillMusicMicMute(muted) {
+    chillMusicMicMuted = Boolean(muted);
+    if (!chillMusic.ctx || !chillMusic.duckGain) return;
+    const now = chillMusic.ctx.currentTime;
+    clearTimeout(chillMusic.duckTimer);
+    chillMusic.duckGain.gain.cancelScheduledValues(now);
+    if (chillMusicMicMuted) {
+        chillMusic.duckGain.gain.setTargetAtTime(0.0001, now, 0.02);
+    } else if (chillMusic.isPlaying) {
+        chillMusic.duckGain.gain.setTargetAtTime(1.0, now, 0.25);
+    }
+}
+
 export function duckChillMusic(durationMs = 1800) {
-    if (!chillMusic.isPlaying || !chillMusic.ctx || !chillMusic.duckGain) return;
+    if (chillMusicMicMuted || !chillMusic.isPlaying || !chillMusic.ctx || !chillMusic.duckGain) return;
     const now = chillMusic.ctx.currentTime;
     chillMusic.duckGain.gain.cancelScheduledValues(now);
-    chillMusic.duckGain.gain.setTargetAtTime(0.22, now, 0.08);
+    chillMusic.duckGain.gain.setTargetAtTime(0.18, now, 0.06);
     clearTimeout(chillMusic.duckTimer);
     chillMusic.duckTimer = setTimeout(() => {
-        if (!chillMusic.ctx || !chillMusic.duckGain) return;
+        if (chillMusicMicMuted || !chillMusic.ctx || !chillMusic.duckGain) return;
         chillMusic.duckGain.gain.setTargetAtTime(1.0, chillMusic.ctx.currentTime, 0.25);
     }, durationMs);
 }
@@ -2019,11 +3013,11 @@ export function updateMusicUI() {
 
 
 
-// ---------------- REDESIGNED LEADERBOARD ENGINE (PODIUM + YOUR RANK + FILTERS) ----------------
+// ---------------- TOPIC-ONLY LEADERBOARD ENGINE (PODIUM + YOUR RANK + FILTERS) ----------------
 state.lbModalState = {
-    scope: 'topic',    // 'topic' | 'global'
+    scope: 'topic',
     topicId: null,
-    modeFilter: 'all', // 'all' | 'matching' | 'fill' | 'fill-meaning'
+    modeFilter: 'all', // 'all' | 'matching' | 'fill' | 'fill-meaning' | 'dictation' | 'pronunciation'
     period: 'all'      // 'all' | 'week' | 'today'
 };
 
@@ -2032,6 +3026,8 @@ export function inferReviewModeKey(modeStr) {
     if (s.includes('chọn nghĩa') || s.includes('matching')) return 'matching';
     if (s.includes('điền nghĩa') || s.includes('fill-meaning')) return 'fill-meaning';
     if (s.includes('điền từ') || s.includes('fill')) return 'fill';
+    if (s.includes('nghe chép') || s.includes('chính tả') || s.includes('dictation')) return 'dictation';
+    if (s.includes('phát âm') || s.includes('micro') || s.includes('pronunciation')) return 'pronunciation';
     if (s.includes('luyện gõ') || s.includes('typing')) return 'typing';
     if (s.includes('flashcard')) return 'flashcard';
     return 'other';
@@ -2041,6 +3037,8 @@ export function getReviewModeShortLabel(modeKey, rawMode = '') {
     if (modeKey === 'matching') return 'Chọn nghĩa';
     if (modeKey === 'fill') return 'Điền từ';
     if (modeKey === 'fill-meaning') return 'Điền nghĩa';
+    if (modeKey === 'dictation') return 'Nghe chép';
+    if (modeKey === 'pronunciation') return 'Phát âm';
     if (modeKey === 'typing') return 'Luyện gõ';
     return rawMode || 'Ôn tập';
 }
@@ -2049,6 +3047,8 @@ export function getReviewModeBadgeStyle(modeKey) {
     if (modeKey === 'matching') return 'bg-violet-50 text-violet-700 border-violet-200/80';
     if (modeKey === 'fill') return 'bg-amber-50 text-amber-700 border-amber-200/80';
     if (modeKey === 'fill-meaning') return 'bg-brand-50 text-brand-700 border-brand-200/80';
+    if (modeKey === 'dictation') return 'bg-sky-50 text-sky-700 border-sky-200/80';
+    if (modeKey === 'pronunciation') return 'bg-emerald-50 text-emerald-700 border-emerald-200/80';
     if (modeKey === 'typing') return 'bg-emerald-50 text-emerald-700 border-emerald-200/80';
     return 'bg-slate-100 text-slate-600 border-slate-200';
 }
@@ -2090,6 +3090,7 @@ export function computeTopicLeaderboard(topicId, modeFilter = 'all', period = 'a
         .map(getNormalizedHistoryRecord)
         .filter(item => {
             if (item.topicId !== topicId) return false;
+            if (isPrivilegedHistoryEntry(item)) return false;
             if (item.modeKey === 'flashcard' || item.modeKey === 'other') return false;
             if (item.isFullRun === false) return false;
             if (modeFilter !== 'all' && item.modeKey !== modeFilter) return false;
@@ -2115,58 +3116,6 @@ export function computeTopicLeaderboard(topicId, modeFilter = 'all', period = 'a
     });
 }
 
-export function computeGlobalLeaderboard(modeFilter = 'all', period = 'all') {
-    const eligible = state.appReviewHistory
-        .map(getNormalizedHistoryRecord)
-        .filter(item => {
-            if (item.modeKey === 'flashcard' || item.modeKey === 'other') return false;
-            if (item.isFullRun === false) return false;
-            if (modeFilter !== 'all' && item.modeKey !== modeFilter) return false;
-            if (!matchesPeriodFilter(item.completedAt, period)) return false;
-            return item.total > 0;
-        });
-
-    const byUser = new Map();
-    eligible.forEach(rec => {
-        let agg = byUser.get(rec.userId);
-        if (!agg) {
-            agg = {
-                userId: rec.userId,
-                username: rec.username,
-                displayName: rec.displayName,
-                sessions: 0,
-                accSum: 0,
-                bestPerTopicMode: new Map()
-            };
-            byUser.set(rec.userId, agg);
-        }
-        agg.sessions++;
-        agg.accSum += rec.accuracy;
-        const tmKey = `${rec.topicId}_${rec.modeKey}`;
-        const prevBest = agg.bestPerTopicMode.get(tmKey) || 0;
-        if (rec.points > prevBest) {
-            agg.bestPerTopicMode.set(tmKey, rec.points);
-        }
-    });
-
-    return Array.from(byUser.values()).map(agg => {
-        let sumBest = 0;
-        agg.bestPerTopicMode.forEach(v => { sumBest += v; });
-        return {
-            userId: agg.userId,
-            username: agg.username,
-            displayName: agg.displayName,
-            points: sumBest,
-            sessions: agg.sessions,
-            accuracy: agg.sessions > 0 ? Math.round(agg.accSum / agg.sessions) : 0,
-            avgAcc: agg.sessions > 0 ? Math.round(agg.accSum / agg.sessions) : 0
-        };
-    }).sort((a, b) => {
-        if (b.points !== a.points) return b.points - a.points;
-        if (b.avgAcc !== a.avgAcc) return b.avgAcc - a.avgAcc;
-        return b.sessions - a.sessions;
-    });
-}
 
 export function renderLbUserAvatar(userId, fallbackName, sizeCls = 'w-9 h-9 text-xs', ringCls = '') {
     const u = state.appUsers.find(x => x.id === userId);
@@ -2193,8 +3142,8 @@ export function getAccBarColor(acc) {
 
 export function renderLeaderboardRowsHtml(ranked, isGlobal = false, limit = 15, compact = false, lbCtx = null) {
     const delCtx = lbCtx || {
-        scope: isGlobal ? 'global' : 'topic',
-        topicId: isGlobal ? '' : (currentTopicId || ''),
+        scope: 'topic',
+        topicId: currentTopicId || '',
         modeFilter: 'all',
         period: 'all'
     };
@@ -2352,12 +3301,18 @@ export function renderLeaderboardRowsHtml(ranked, isGlobal = false, limit = 15, 
 
 export function renderInlineTopicLeaderboard(containerId, topicId, modeKey = 'all', latestEntry = null) {
     const box = document.getElementById(containerId);
-    if (!box || !topicId) return;
+    if (!box) return;
+    if (!topicId || topicId === '__wrong_notebook__') {
+        box.innerHTML = '';
+        return;
+    }
 
     const ranked = computeTopicLeaderboard(topicId, modeKey, 'all');
-    const noteBadge = (latestEntry && latestEntry.isFullRun === false)
-        ? `<span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 text-[11px] font-semibold">Lượt ôn từ sai không ghi đè kỷ lục</span>`
-        : '';
+    const noteBadge = isPrivilegedUser(state.currentUser)
+        ? `<span class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-[11px] font-semibold">Tài khoản Admin / Phân quyền không tính vào BXH</span>`
+        : ((latestEntry && latestEntry.isFullRun === false)
+            ? `<span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 text-[11px] font-semibold">Lượt ôn từ sai không ghi đè kỷ lục</span>`
+            : '');
 
     box.innerHTML = `
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
@@ -2379,25 +3334,20 @@ window.openFillLeaderboard = function() {
     openLeaderboardModal('topic', currentTopicId, mk);
 };
 
-window.openLeaderboardModal = function(scope = 'global', topicId = null, modeFilter = 'all') {
+window.openLeaderboardModal = function(scope = 'topic', topicId = null, modeFilter = 'all') {
     const resolvedTopicId = topicId || currentTopicId || null;
+    if (!resolvedTopicId || resolvedTopicId === '__wrong_notebook__') {
+        showToast('Bảng xếp hạng chỉ áp dụng bên trong từng chủ đề cụ thể!', 'info');
+        return;
+    }
     state.lbModalState = {
-        scope: (scope === 'topic' && resolvedTopicId) ? 'topic' : 'global',
+        scope: 'topic',
         topicId: resolvedTopicId,
         modeFilter: modeFilter || 'all',
         period: state.lbModalState.period || 'all'
     };
     const modal = document.getElementById('leaderboard-modal');
     if (modal) modal.classList.remove('hidden');
-    renderLeaderboardModalBody();
-};
-
-window.switchLeaderboardScope = function(scope) {
-    if (scope === 'topic' && !state.lbModalState.topicId) {
-        showToast('Hãy mở một chủ đề trước để xem bảng xếp hạng riêng của chủ đề đó!', 'info');
-        return;
-    }
-    state.lbModalState.scope = scope;
     renderLeaderboardModalBody();
 };
 
@@ -2416,20 +3366,12 @@ export function renderLeaderboardModalBody() {
     const titleEl = document.getElementById('lb-modal-title');
     const subEl = document.getElementById('lb-modal-subtitle');
     const totalEl = document.getElementById('lb-total-players');
-    const btnTopic = document.getElementById('lb-scope-topic');
-    const btnGlobal = document.getElementById('lb-scope-global');
     if (!body) return;
 
-    const hasTopic = Boolean(state.lbModalState.topicId);
-    if (btnTopic) {
-        btnTopic.className = (state.lbModalState.scope === 'topic'
-            ? 'px-3.5 py-1.5 rounded-lg transition-all bg-white text-slate-900 shadow-sm'
-            : 'px-3.5 py-1.5 rounded-lg transition-all text-blue-100 hover:bg-white/10') + (hasTopic ? '' : ' hidden');
-    }
-    if (btnGlobal) {
-        btnGlobal.className = state.lbModalState.scope === 'global'
-            ? 'px-3.5 py-1.5 rounded-lg transition-all bg-white text-slate-900 shadow-sm'
-            : 'px-3.5 py-1.5 rounded-lg transition-all text-blue-100 hover:bg-white/10';
+    const topicId = state.lbModalState.topicId || '';
+    if (!topicId || topicId === '__wrong_notebook__') {
+        closeModal('leaderboard-modal');
+        return;
     }
 
     document.querySelectorAll('.lb-period-btn').forEach(btn => {
@@ -2446,26 +3388,18 @@ export function renderLeaderboardModalBody() {
             : 'lb-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-white border border-slate-200 text-slate-600 hover:bg-slate-100';
     });
 
-    let ranked = [];
     const currentCtx = {
-        scope: (state.lbModalState.scope === 'topic' && state.lbModalState.topicId) ? 'topic' : 'global',
-        topicId: state.lbModalState.topicId || '',
+        scope: 'topic',
+        topicId,
         modeFilter: state.lbModalState.modeFilter || 'all',
         period: state.lbModalState.period || 'all'
     };
 
-    if (currentCtx.scope === 'topic') {
-        const topic = state.appTopics.find(t => t.id === state.lbModalState.topicId);
-        if (titleEl) titleEl.textContent = `BXH · ${topic ? topic.title : 'Chủ đề'}`;
-        if (subEl) subEl.textContent = 'Điểm = 100đ/câu đúng + Thưởng chính xác (100đ) + Thưởng tốc độ (150đ)';
-        ranked = computeTopicLeaderboard(state.lbModalState.topicId, state.lbModalState.modeFilter, state.lbModalState.period);
-        body.innerHTML = renderLeaderboardRowsHtml(ranked, false, 25, false, currentCtx);
-    } else {
-        if (titleEl) titleEl.textContent = 'Bảng Xếp Hạng Toàn Hệ Thống';
-        if (subEl) subEl.textContent = 'Tổng điểm kỷ lục cao nhất đạt được qua các chủ đề & chế độ ôn tập';
-        ranked = computeGlobalLeaderboard(state.lbModalState.modeFilter, state.lbModalState.period);
-        body.innerHTML = renderLeaderboardRowsHtml(ranked, true, 30, false, currentCtx);
-    }
+    const topic = state.appTopics.find(t => t.id === topicId);
+    if (titleEl) titleEl.textContent = `BXH · ${topic ? topic.title : 'Chủ đề'}`;
+    if (subEl) subEl.textContent = 'Điểm = 100đ/câu đúng + Thưởng chính xác (100đ) + Thưởng tốc độ (150đ)';
+    const ranked = computeTopicLeaderboard(topicId, state.lbModalState.modeFilter, state.lbModalState.period);
+    body.innerHTML = renderLeaderboardRowsHtml(ranked, false, 25, false, currentCtx);
 
     if (totalEl) totalEl.textContent = `${ranked.length} học viên`;
     const clearLbBtn = document.getElementById('lb-admin-clear-btn');
@@ -2482,6 +3416,14 @@ export function refreshVisibleLeaderboards() {
     } else if (state.currentView === 'fill' && !document.getElementById('fw-summary-container')?.classList.contains('hidden')) {
         const mk = state.fwState.mode === 'en-to-vi' ? 'fill-meaning' : 'fill';
         renderInlineTopicLeaderboard('fw-leaderboard-box', currentTopicId, mk);
+    } else if (state.currentView === 'dictation' && !document.getElementById('dt-summary-container')?.classList.contains('hidden')) {
+        if (!state.dtState?.isVirtualNotebook) {
+            renderInlineTopicLeaderboard('dt-leaderboard-box', currentTopicId, 'dictation');
+        }
+    } else if (state.currentView === 'pronunciation' && !document.getElementById('pr-summary-container')?.classList.contains('hidden')) {
+        if (!state.prState?.isVirtualNotebook) {
+            renderInlineTopicLeaderboard('pr-leaderboard-box', currentTopicId, 'pronunciation');
+        }
     }
 }
 
@@ -2528,7 +3470,8 @@ const fbDraftState = {
         wordId: '',
         images: [],
         openReplies: {},
-        activeReplyBox: null,
+        collapsedBranches: {},
+        activeReplyBox: null, // { fbId, targetCommentId, parentId, replyToName, text }
         replyDraftText: '',
         openMenuId: null
     }
@@ -2588,14 +3531,661 @@ export async function deleteFeedbackDoc(fbId) {
     setSaveStatus('offline');
 }
 
+// ---------------- BỘ LỌC TỪ KHÓA BỊ CẤM (ADMIN THÊM + TỰ ĐỘNG XÓA ĐÁNH GIÁ & BÌNH LUẬN) ----------------
+const BANNED_KW_LS_KEY = 'vocaflow_banned_keywords_v1';
+const BANNED_LOGS_LS_KEY = 'vocaflow_banned_logs_v1';
+const ANTISPAM_LS_KEY = 'vocaflow_antispam_v1';
+
+const adminFbViewState = {
+    selectedTopicId: null,
+    topicFilter: 'all', // 'all' | 'open' | 'low'
+    showBannedPanel: false,
+    showBannedLogPanel: false
+};
+
+// ---------------- HỆ THỐNG CHẶN SPAM (BONG BÓNG CHAT CSKH & ĐÁNH GIÁ/BÌNH LUẬN CHỦ ĐỀ) ----------------
+let rcSpamBannerTimer = null;
+
+export function loadAntiSpamStore() {
+    const raw = safeStorage.get(ANTISPAM_LS_KEY);
+    return (raw && typeof raw === 'object') ? raw : {};
+}
+
+export function saveAntiSpamStore(store) {
+    safeStorage.set(ANTISPAM_LS_KEY, store);
+}
+
+export function hasExcessiveRepeatChars(text) {
+    const clean = String(text || '').replace(/\s+/g, '');
+    if (clean.length < 12) return false;
+    return /(.)\1{11,}/u.test(clean);
+}
+
+export function checkAntiSpamLimit(channel, payloadText = '', scopeKey = '') {
+    const uid = state.currentUser?.id || 'guest';
+    const now = Date.now();
+    const store = loadAntiSpamStore();
+    const bucketKey = `${uid}_${channel}`;
+    const rec = store[bucketKey] || { times: [], recentTexts: [], blockedUntil: 0, scopeTimes: {} };
+
+    // 1. Đang bị tạm khóa do spam trước đó
+    if (rec.blockedUntil && rec.blockedUntil > now) {
+        const waitSec = Math.max(1, Math.ceil((rec.blockedUntil - now) / 1000));
+        return {
+            allowed: false,
+            waitSec,
+            reason: `Bạn thao tác quá nhanh! Vui lòng đợi ${waitSec} giây rồi thử lại.`
+        };
+    }
+
+    const normText = String(payloadText || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+    // 2. Chống spam lặp 1 ký tự kéo dài (VD: aaaaaaaaaaaa...)
+    if (normText && hasExcessiveRepeatChars(normText)) {
+        return {
+            allowed: false,
+            waitSec: 0,
+            reason: 'Nội dung có quá nhiều ký tự lặp lại liên tiếp (nghi spam). Vui lòng nhập nội dung rõ ràng hơn!'
+        };
+    }
+
+    // Cấu hình riêng cho từng kênh
+    const cfgMap = {
+        chat: {
+            minGapMs: 2500,
+            windowMs: 30000,
+            maxInWindow: 5,
+            lockoutMs: 20000,
+            dupWindowMs: 45000,
+            maxSameInDupWindow: 2
+        },
+        topic_review: {
+            minGapMs: 45000,
+            windowMs: 600000,
+            maxInWindow: 3,
+            lockoutMs: 60000,
+            dupWindowMs: 600000,
+            maxSameInDupWindow: 1,
+            maxPerScopeMs: 600000,
+            maxPerScope: 2
+        },
+        topic_comment: {
+            minGapMs: 5000,
+            windowMs: 60000,
+            maxInWindow: 4,
+            lockoutMs: 30000,
+            dupWindowMs: 90000,
+            maxSameInDupWindow: 1
+        }
+    };
+    const cfg = cfgMap[channel] || cfgMap.chat;
+
+    // Lọc lại mốc thời gian còn trong cửa sổ
+    rec.times = (Array.isArray(rec.times) ? rec.times : []).filter(t => now - t < cfg.windowMs);
+    rec.recentTexts = (Array.isArray(rec.recentTexts) ? rec.recentTexts : []).filter(x => x && (now - x.t) < cfg.dupWindowMs);
+
+    // 3. Cooldown giữa 2 lần gửi liên tiếp
+    const lastTs = rec.times.length > 0 ? rec.times[rec.times.length - 1] : 0;
+    if (lastTs && (now - lastTs) < cfg.minGapMs) {
+        const waitSec = Math.max(1, Math.ceil((cfg.minGapMs - (now - lastTs)) / 1000));
+        return {
+            allowed: false,
+            waitSec,
+            reason: channel === 'topic_review'
+                ? `Vui lòng đợi ${waitSec} giây trước khi đăng thêm đánh giá mới!`
+                : `Bạn gửi hơi nhanh! Vui lòng đợi ${waitSec} giây.`
+        };
+    }
+
+    // 4. Chặn gửi lặp nội dung y hệt
+    if (normText) {
+        const sameCount = rec.recentTexts.filter(x => x.txt === normText).length;
+        if (sameCount >= cfg.maxSameInDupWindow) {
+            return {
+                allowed: false,
+                waitSec: 0,
+                reason: 'Bạn vừa gửi nội dung giống hệt trước đó. Vui lòng không spam lặp lại!'
+            };
+        }
+    }
+
+    // 5. Giới hạn trên cùng 1 chủ đề (chống spam nhiều đánh giá cùng 1 chủ đề)
+    if (scopeKey && cfg.maxPerScope) {
+        const scMap = rec.scopeTimes && typeof rec.scopeTimes === 'object' ? rec.scopeTimes : {};
+        const scList = (Array.isArray(scMap[scopeKey]) ? scMap[scopeKey] : []).filter(t => now - t < cfg.maxPerScopeMs);
+        if (scList.length >= cfg.maxPerScope) {
+            return {
+                allowed: false,
+                waitSec: 0,
+                reason: 'Bạn đã gửi nhiều đánh giá cho chủ đề này trong thời gian ngắn. Hãy bấm nút ⋮ để chỉnh sửa bài đánh giá cũ thay vì đăng thêm!'
+            };
+        }
+    }
+
+    // 6. Burst limit (gửi dồn quá nhiều trong thời gian ngắn -> tạm khóa)
+    if (rec.times.length >= cfg.maxInWindow) {
+        rec.blockedUntil = now + cfg.lockoutMs;
+        store[bucketKey] = rec;
+        saveAntiSpamStore(store);
+        const lockSec = Math.ceil(cfg.lockoutMs / 1000);
+        return {
+            allowed: false,
+            waitSec: lockSec,
+            reason: `Phát hiện gửi liên tục (chống spam)! Tạm khóa gửi trong ${lockSec} giây.`
+        };
+    }
+
+    return { allowed: true, waitSec: 0, reason: '' };
+}
+
+export function recordAntiSpamEvent(channel, payloadText = '', scopeKey = '') {
+    const uid = state.currentUser?.id || 'guest';
+    const now = Date.now();
+    const store = loadAntiSpamStore();
+    const bucketKey = `${uid}_${channel}`;
+    const rec = store[bucketKey] || { times: [], recentTexts: [], blockedUntil: 0, scopeTimes: {} };
+
+    rec.times = (Array.isArray(rec.times) ? rec.times : []).filter(t => now - t < 600000);
+    rec.times.push(now);
+
+    const normText = String(payloadText || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    if (normText) {
+        rec.recentTexts = (Array.isArray(rec.recentTexts) ? rec.recentTexts : []).filter(x => x && (now - x.t) < 600000);
+        rec.recentTexts.push({ txt: normText, t: now });
+    }
+
+    if (scopeKey) {
+        if (!rec.scopeTimes || typeof rec.scopeTimes !== 'object') rec.scopeTimes = {};
+        const scList = (Array.isArray(rec.scopeTimes[scopeKey]) ? rec.scopeTimes[scopeKey] : []).filter(t => now - t < 600000);
+        scList.push(now);
+        rec.scopeTimes[scopeKey] = scList;
+    }
+
+    store[bucketKey] = rec;
+    saveAntiSpamStore(store);
+}
+
+export function showRuleChatSpamBanner(message, waitSec = 0) {
+    const banner = document.getElementById('rc-spam-banner');
+    const txtEl = document.getElementById('rc-spam-banner-text');
+    if (!banner || !txtEl) return;
+
+    clearInterval(rcSpamBannerTimer);
+    banner.classList.remove('hidden');
+
+    if (waitSec > 0) {
+        let left = waitSec;
+        const renderTick = () => {
+            txtEl.textContent = `Chống spam: vui lòng đợi ${left} giây trước khi gửi tiếp...`;
+        };
+        renderTick();
+        rcSpamBannerTimer = setInterval(() => {
+            left--;
+            if (left <= 0) {
+                clearInterval(rcSpamBannerTimer);
+                banner.classList.add('hidden');
+            } else {
+                renderTick();
+            }
+        }, 1000);
+    } else {
+        txtEl.textContent = message || 'Vui lòng không gửi lặp lại nội dung spam!';
+        rcSpamBannerTimer = setTimeout(() => {
+            banner.classList.add('hidden');
+        }, 4200);
+    }
+}
+
+// ---------------- NHẬT KÝ VI PHẠM TỪ KHÓA BỊ CẤM (ADMIN XEM AI ĐỊNH ĐĂNG & NỘI DUNG GÌ) ----------------
+const BANNED_ACTION_META = {
+    review:        { label: 'Đánh giá chủ đề',    cls: 'bg-rose-50 text-rose-700 border-rose-200/80' },
+    edit_review:   { label: 'Sửa đánh giá',       cls: 'bg-orange-50 text-orange-700 border-orange-200/80' },
+    comment:       { label: 'Bình luận đánh giá', cls: 'bg-amber-50 text-amber-800 border-amber-200/80' },
+    purge_review:  { label: 'Quét xóa đánh giá',  cls: 'bg-slate-100 text-slate-700 border-slate-200' },
+    purge_comment: { label: 'Quét xóa bình luận', cls: 'bg-slate-100 text-slate-700 border-slate-200' }
+};
+
+export async function logBannedViolation({ user, actionType, targetType = 'topic', targetId = '', targetTitle = '', matchedKeyword = '', content = '' }) {
+    const entry = {
+        id: 'blog_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        userId: user?.id || '',
+        username: user?.username || '',
+        displayName: user?.displayName || user?.username || 'Học viên',
+        avatarUrl: user?.avatarUrl || '',
+        actionType: actionType || 'review',
+        targetType,
+        targetId,
+        targetTitle: targetTitle || 'Chủ đề',
+        matchedKeyword: String(matchedKeyword || ''),
+        content: String(content || '').slice(0, 800),
+        createdAt: new Date().toISOString()
+    };
+
+    if (!Array.isArray(state.appBannedLogs)) state.appBannedLogs = [];
+    state.appBannedLogs.unshift(entry);
+    if (state.appBannedLogs.length > 200) state.appBannedLogs = state.appBannedLogs.slice(0, 200);
+    safeStorage.set(BANNED_LOGS_LS_KEY, state.appBannedLogs);
+
+    if (state.useFirebase && state.db) {
+        try {
+            const ref = doc(state.db, 'artifacts', appId, 'public', 'data', 'banned_logs', entry.id);
+            await setDoc(ref, entry);
+        } catch (err) {
+            console.warn('logBannedViolation Firestore error:', err);
+        }
+    }
+
+    if (state.currentView === 'admin' && state.currentAdminTab === 'feedbacks' && state.currentAdminFbSubtab === 'topic') {
+        renderAdminBannedLogsUI();
+    }
+}
+
+export async function deleteBannedLogDoc(logId) {
+    if (!isAdminUser()) return;
+    state.appBannedLogs = (state.appBannedLogs || []).filter(x => x.id !== logId);
+    safeStorage.set(BANNED_LOGS_LS_KEY, state.appBannedLogs);
+    if (state.useFirebase && state.db) {
+        try {
+            await deleteDoc(doc(state.db, 'artifacts', appId, 'public', 'data', 'banned_logs', logId));
+        } catch (err) {
+            console.warn('deleteBannedLogDoc Firestore error:', err);
+        }
+    }
+}
+
+window.toggleAdminBannedLogsPanel = function(forceVal = null) {
+    if (!isAdminUser()) return;
+    adminFbViewState.showBannedLogPanel = (typeof forceVal === 'boolean') ? forceVal : !adminFbViewState.showBannedLogPanel;
+    if (adminFbViewState.showBannedLogPanel) adminFbViewState.showBannedPanel = false;
+    renderAdminBannedKeywordsUI();
+    renderAdminBannedLogsUI();
+};
+
+export function highlightBannedKeywordHtml(rawText, matchedKw) {
+    const safe = escapeHtml(rawText || '');
+    const kw = String(matchedKw || '').trim();
+    if (!kw) return safe;
+    const escKw = escapeHtml(kw).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    try {
+        return safe.replace(new RegExp(`(${escKw})`, 'gi'), '<mark class="admin-banned-hl">$1</mark>');
+    } catch (e) {
+        return safe;
+    }
+}
+
+export function renderAdminBannedLogsUI() {
+    const toggleBtn = document.getElementById('admin-banned-log-toggle-btn');
+    const panel = document.getElementById('admin-banned-log-panel');
+    const countPill = document.getElementById('admin-banned-log-count-pill');
+    const listEl = document.getElementById('admin-banned-log-list');
+    const clearBtn = document.getElementById('admin-banned-log-clear-btn');
+
+    const isAdm = isAdminUser();
+    if (toggleBtn) toggleBtn.classList.toggle('hidden', !isAdm);
+    if (!isAdm) {
+        if (panel) panel.classList.add('hidden');
+        return;
+    }
+
+    const logs = Array.isArray(state.appBannedLogs) ? state.appBannedLogs : [];
+    if (countPill) countPill.textContent = logs.length;
+    if (panel) panel.classList.toggle('hidden', !adminFbViewState.showBannedLogPanel);
+    if (clearBtn) clearBtn.classList.toggle('hidden', logs.length === 0);
+
+    if (!listEl || !adminFbViewState.showBannedLogPanel) return;
+
+    const kwSearch = (document.getElementById('admin-banned-log-search')?.value || '').trim().toLowerCase();
+    const filtered = logs.filter(item => {
+        if (!kwSearch) return true;
+        const hay = `${item.displayName || ''} ${item.username || ''} ${item.matchedKeyword || ''} ${item.content || ''} ${item.targetTitle || ''}`.toLowerCase();
+        return hay.includes(kwSearch);
+    });
+
+    if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="p-6 text-center text-xs text-slate-400 bg-white/80 rounded-2xl border border-dashed border-amber-200">${logs.length === 0 ? 'Chưa có lượt vi phạm từ khóa bị cấm nào được ghi nhận.' : 'Không tìm thấy dòng nhật ký nào khớp với từ khóa tìm kiếm.'}</div>`;
+        return;
+    }
+
+    listEl.innerHTML = filtered.map(item => {
+        const actMeta = BANNED_ACTION_META[item.actionType] || BANNED_ACTION_META.review;
+        const liveU = state.appUsers.find(u => u.id === item.userId);
+        const name = liveU?.displayName || item.displayName || 'Học viên';
+        const uname = liveU?.username || item.username || '';
+        const av = liveU?.avatarUrl || item.avatarUrl || '';
+        const isSelf = state.currentUser && item.userId === state.currentUser.id;
+        const isLocked = Boolean(liveU?.locked);
+        return `
+            <div class="p-3.5 rounded-2xl bg-white border border-amber-200/80 shadow-2xs space-y-2">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <button type="button" onclick="openAuthorProfile('${escapeJs(item.userId)}', '${escapeJs(name)}')"
+                            class="w-8 h-8 rounded-full bg-rose-100 text-rose-700 font-extrabold text-xs flex items-center justify-center overflow-hidden shrink-0">
+                            ${av ? `<img src="${escapeHtml(av)}" alt="Av" class="w-full h-full object-cover">` : escapeHtml(name.charAt(0).toUpperCase())}
+                        </button>
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                                <button type="button" onclick="openAuthorProfile('${escapeJs(item.userId)}', '${escapeJs(name)}')" class="font-extrabold text-slate-900 hover:text-brand-600 hover:underline">${escapeHtml(name)}</button>
+                                ${uname ? `<span class="font-mono text-[11px] text-slate-400">@${escapeHtml(uname)}</span>` : ''}
+                                <span class="px-2 py-0.5 rounded-md border text-[10px] font-bold ${actMeta.cls}">${actMeta.label}</span>
+                                <span class="px-2 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-extrabold">Từ cấm: "${escapeHtml(item.matchedKeyword)}"</span>
+                            </div>
+                            <div class="text-[11px] text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5">
+                                <span><i class="fa-regular fa-clock mr-0.5"></i>${escapeHtml(formatFeedbackTime(item.createdAt))}</span>
+                                <span>·</span>
+                                <button type="button" onclick="openFeedbackTarget('${escapeJs(item.targetType || 'topic')}', '${escapeJs(item.targetId)}')" class="font-bold text-brand-600 hover:underline">
+                                    Chủ đề: ${escapeHtml(item.targetTitle || item.targetId)}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        ${(liveU && !isSelf && liveU.role !== 'admin') ? `
+                            <button type="button" onclick="adminToggleLock('${escapeJs(liveU.id)}'); setTimeout(() => renderAdminBannedLogsUI(), 60);"
+                                class="px-2.5 py-1 rounded-lg text-[11px] font-bold ${isLocked ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700' : 'bg-rose-50 hover:bg-rose-100 text-rose-600'}" title="${isLocked ? 'Mở khóa tài khoản' : 'Khóa tài khoản vi phạm'}">
+                                <i class="fa-solid fa-${isLocked ? 'lock-open' : 'user-lock'} mr-1"></i>${isLocked ? 'Mở khóa' : 'Khóa TK'}
+                            </button>
+                        ` : ''}
+                        <button type="button" onclick="removeBannedLogEntry('${escapeJs(item.id)}')" class="w-7 h-7 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 flex items-center justify-center" title="Xóa dòng nhật ký này">
+                            <i class="fa-solid fa-xmark text-xs"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="px-3 py-2 rounded-xl bg-rose-50/70 border border-rose-200/70 text-xs text-slate-800 whitespace-pre-line leading-relaxed break-words">
+                    <span class="text-[10px] font-bold uppercase text-rose-600 block mb-0.5">Nội dung người dùng định đăng (đã tự động xóa):</span>
+                    ${highlightBannedKeywordHtml(item.content || '(Trống)', item.matchedKeyword)}
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+window.removeBannedLogEntry = async function(logId) {
+    if (!isAdminUser()) return;
+    await deleteBannedLogDoc(logId);
+    renderAdminBannedLogsUI();
+    showToast('Đã xóa 1 dòng nhật ký vi phạm.', 'info');
+};
+
+window.confirmClearAllBannedLogs = function() {
+    if (!isAdminUser()) return;
+    const logs = Array.isArray(state.appBannedLogs) ? [...state.appBannedLogs] : [];
+    if (logs.length === 0) return;
+    openConfirmModal(
+        'Xóa sạch nhật ký vi phạm?',
+        `Bạn có chắc muốn xóa toàn bộ ${logs.length} bản ghi vi phạm từ khóa bị cấm?`,
+        async () => {
+            await Promise.all(logs.map(x => deleteBannedLogDoc(x.id)));
+            renderAdminBannedLogsUI();
+            showToast('Đã xóa sạch nhật ký vi phạm.', 'success');
+        }
+    );
+};
+
+export function getBannedKeywordsConfig() {
+    const raw = state.appBannedKeywordsCfg;
+    if (raw && typeof raw === 'object') {
+        return {
+            enabled: raw.enabled !== false,
+            keywords: Array.isArray(raw.keywords) ? raw.keywords.map(k => String(k || '').trim()).filter(Boolean) : []
+        };
+    }
+    return { enabled: true, keywords: [] };
+}
+
+export async function saveBannedKeywordsConfig(cfgObj) {
+    if (!isAdminUser()) return;
+    setSaveStatus('saving');
+    const cleanList = Array.from(new Set(
+        (cfgObj.keywords || [])
+            .map(k => String(k || '').trim().replace(/\s+/g, ' ').toLowerCase())
+            .filter(Boolean)
+    ));
+    state.appBannedKeywordsCfg = {
+        enabled: cfgObj.enabled !== false,
+        keywords: cleanList,
+        updatedBy: state.currentUser?.displayName || state.currentUser?.username || 'Admin',
+        updatedAt: new Date().toISOString()
+    };
+    safeStorage.set(BANNED_KW_LS_KEY, state.appBannedKeywordsCfg);
+
+    if (state.useFirebase && state.db) {
+        try {
+            const ref = doc(state.db, 'artifacts', appId, 'public', 'data', 'moderation_config', 'banned_keywords');
+            await setDoc(ref, state.appBannedKeywordsCfg, { merge: true });
+            setSaveStatus('saved');
+            return;
+        } catch (err) {
+            console.warn('saveBannedKeywordsConfig Firestore error:', err);
+        }
+    }
+    setSaveStatus('offline');
+}
+
+export function findBannedKeywordMatch(rawText) {
+    const cfg = getBannedKeywordsConfig();
+    if (!cfg.enabled || cfg.keywords.length === 0) return null;
+    const normalized = String(rawText || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    if (!normalized) return null;
+
+    for (const kw of cfg.keywords) {
+        const cleanKw = String(kw || '').trim().replace(/\s+/g, ' ').toLowerCase();
+        if (!cleanKw) continue;
+        const escaped = cleanKw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        try {
+            const rx = new RegExp(`(?:^|[^\\p{L}\\p{N}_])${escaped}(?=$|[^\\p{L}\\p{N}_])`, 'iu');
+            if (rx.test(normalized)) return cleanKw;
+        } catch (err) {
+            if (normalized.includes(cleanKw)) return cleanKw;
+        }
+    }
+    return null;
+}
+
+window.toggleAdminBannedKeywordsPanel = function(forceVal = null) {
+    if (!isAdminUser()) return;
+    adminFbViewState.showBannedPanel = (typeof forceVal === 'boolean') ? forceVal : !adminFbViewState.showBannedPanel;
+    if (adminFbViewState.showBannedPanel) adminFbViewState.showBannedLogPanel = false;
+    renderAdminBannedKeywordsUI();
+    renderAdminBannedLogsUI();
+    if (adminFbViewState.showBannedPanel) {
+        setTimeout(() => document.getElementById('admin-banned-kw-input')?.focus(), 50);
+    }
+};
+
+export function renderAdminBannedKeywordsUI() {
+    const toggleBtn = document.getElementById('admin-banned-kw-toggle-btn');
+    const panel = document.getElementById('admin-banned-kw-panel');
+    const countPill = document.getElementById('admin-banned-kw-count-pill');
+    const enabledChk = document.getElementById('admin-banned-kw-enabled');
+    const listEl = document.getElementById('admin-banned-kw-list');
+    const clearBtn = document.getElementById('admin-banned-kw-clear-btn');
+
+    const isAdm = isAdminUser();
+    if (toggleBtn) toggleBtn.classList.toggle('hidden', !isAdm);
+    if (!isAdm) {
+        if (panel) panel.classList.add('hidden');
+        return;
+    }
+
+    const cfg = getBannedKeywordsConfig();
+    if (countPill) countPill.textContent = cfg.keywords.length;
+    if (panel) panel.classList.toggle('hidden', !adminFbViewState.showBannedPanel);
+    if (enabledChk) enabledChk.checked = cfg.enabled !== false;
+    if (clearBtn) clearBtn.classList.toggle('hidden', cfg.keywords.length === 0);
+
+    if (listEl) {
+        if (cfg.keywords.length === 0) {
+            listEl.innerHTML = `<span class="text-xs text-slate-400 italic">Chưa có từ khóa bị cấm nào. Thêm từ ở ô phía trên để tự động lọc và xóa đánh giá/bình luận vi phạm.</span>`;
+        } else {
+            listEl.innerHTML = cfg.keywords.map(kw => `
+                <span class="admin-banned-chip">
+                    <span>${escapeHtml(kw)}</span>
+                    <button type="button" onclick="removeBannedKeyword('${escapeJs(kw)}')" title="Xóa từ khóa này"
+                        class="w-4 h-4 rounded-full hover:bg-rose-200/80 text-rose-500 hover:text-rose-800 inline-flex items-center justify-center transition-colors">
+                        <i class="fa-solid fa-xmark text-[10px]"></i>
+                    </button>
+                </span>
+            `).join('');
+        }
+    }
+}
+
+window.toggleBannedKeywordsEnabled = async function(isEnabled) {
+    if (!isAdminUser()) return;
+    const cfg = getBannedKeywordsConfig();
+    await saveBannedKeywordsConfig({ ...cfg, enabled: Boolean(isEnabled) });
+    renderAdminBannedKeywordsUI();
+    showToast(isEnabled ? 'Đã bật tự động xóa khi phát hiện từ khóa cấm!' : 'Đã tạm tắt bộ lọc từ khóa bị cấm.', 'info');
+};
+
+window.handleAddBannedKeywords = async function(e) {
+    if (e) e.preventDefault();
+    if (!isAdminUser()) return;
+    const inp = document.getElementById('admin-banned-kw-input');
+    const raw = (inp?.value || '').trim();
+    if (!raw) return;
+
+    const incoming = raw
+        .split(/[,;\n]+/)
+        .map(s => s.trim().replace(/\s+/g, ' ').toLowerCase())
+        .filter(Boolean);
+    if (incoming.length === 0) return;
+
+    const cfg = getBannedKeywordsConfig();
+    const beforeSet = new Set(cfg.keywords);
+    const added = incoming.filter(k => !beforeSet.has(k));
+    const merged = Array.from(new Set([...cfg.keywords, ...incoming]));
+
+    await saveBannedKeywordsConfig({ ...cfg, keywords: merged });
+    if (inp) inp.value = '';
+    renderAdminBannedKeywordsUI();
+
+    const shouldAutoPurge = Boolean(document.getElementById('admin-banned-kw-autopurge')?.checked);
+    if (shouldAutoPurge && cfg.enabled !== false) {
+        const res = await window.scanAndPurgeBannedFeedbacks(true);
+        const purgeMsg = (res.deletedReviews > 0 || res.deletedComments > 0)
+            ? ` · Đã tự động xóa ${res.deletedReviews} đánh giá & ${res.deletedComments} bình luận vi phạm!`
+            : '';
+        showToast(
+            added.length > 0
+                ? `Đã thêm ${added.length} từ khóa cấm!${purgeMsg}`
+                : `Từ khóa đã có trong danh sách.${purgeMsg}`,
+            'success'
+        );
+    } else {
+        showToast(added.length > 0 ? `Đã thêm ${added.length} từ khóa cấm!` : 'Từ khóa này đã có trong danh sách.', 'success');
+    }
+};
+
+window.removeBannedKeyword = async function(kw) {
+    if (!isAdminUser()) return;
+    const cfg = getBannedKeywordsConfig();
+    const nextList = cfg.keywords.filter(k => k !== kw);
+    await saveBannedKeywordsConfig({ ...cfg, keywords: nextList });
+    renderAdminBannedKeywordsUI();
+    showToast(`Đã gỡ từ khóa "${kw}" khỏi danh sách cấm.`, 'info');
+};
+
+window.confirmClearAllBannedKeywords = function() {
+    if (!isAdminUser()) return;
+    const cfg = getBannedKeywordsConfig();
+    if (cfg.keywords.length === 0) return;
+    openConfirmModal(
+        'Xóa toàn bộ từ khóa cấm?',
+        `Bạn có chắc chắn muốn xóa toàn bộ ${cfg.keywords.length} từ khóa khỏi bộ lọc tự động?`,
+        async () => {
+            await saveBannedKeywordsConfig({ ...cfg, keywords: [] });
+            renderAdminBannedKeywordsUI();
+            showToast('Đã xóa toàn bộ danh sách từ khóa cấm.', 'info');
+        }
+    );
+};
+
+window.scanAndPurgeBannedFeedbacks = async function(silent = false) {
+    const cfg = getBannedKeywordsConfig();
+    if (!cfg.enabled || cfg.keywords.length === 0) {
+        if (!silent) showToast('Chưa có từ khóa bị cấm nào đang bật để quét.', 'info');
+        return { deletedReviews: 0, deletedComments: 0 };
+    }
+
+    const topicFbs = state.appFeedbacks.filter(f => f.targetType === 'topic');
+    let deletedReviews = 0;
+    let deletedComments = 0;
+
+    for (const fb of [...topicFbs]) {
+        const reviewCheckText = `${fb.content || ''} ${(fb.tags || []).join(' ')}`;
+        const hitReview = findBannedKeywordMatch(reviewCheckText);
+        if (hitReview) {
+            await logBannedViolation({
+                user: { id: fb.userId, username: fb.username, displayName: fb.displayName, avatarUrl: fb.avatarUrl },
+                actionType: 'purge_review',
+                targetType: 'topic',
+                targetId: fb.targetId,
+                targetTitle: fb.targetTitle,
+                matchedKeyword: hitReview,
+                content: reviewCheckText.trim()
+            });
+            await deleteFeedbackDoc(fb.id);
+            deletedReviews++;
+            continue;
+        }
+        if (Array.isArray(fb.comments) && fb.comments.length > 0) {
+            const badIds = new Set();
+            for (const c of fb.comments) {
+                const hitCmt = findBannedKeywordMatch(c.text || '');
+                if (hitCmt) {
+                    badIds.add(c.id);
+                    const cLiveU = state.appUsers.find(u => u.id === c.userId);
+                    await logBannedViolation({
+                        user: { id: c.userId, username: cLiveU?.username || '', displayName: cLiveU?.displayName || c.displayName, avatarUrl: cLiveU?.avatarUrl || c.avatarUrl },
+                        actionType: 'purge_comment',
+                        targetType: 'topic',
+                        targetId: fb.targetId,
+                        targetTitle: fb.targetTitle,
+                        matchedKeyword: hitCmt,
+                        content: c.text || ''
+                    });
+                }
+            }
+            if (badIds.size > 0) {
+                // Xóa cả các nhánh con của bình luận bị xóa
+                let changed = true;
+                while (changed) {
+                    changed = false;
+                    fb.comments.forEach(c => {
+                        if (c.parentId && badIds.has(c.parentId) && !badIds.has(c.id)) {
+                            badIds.add(c.id);
+                            changed = true;
+                        }
+                    });
+                }
+                const remaining = fb.comments.filter(c => !badIds.has(c.id));
+                deletedComments += (fb.comments.length - remaining.length);
+                await saveFeedbackDoc({ ...fb, comments: remaining });
+            }
+        }
+    }
+
+    if (deletedReviews > 0 || deletedComments > 0) {
+        refreshFeedbackViews();
+    }
+    if (!silent) {
+        if (deletedReviews > 0 || deletedComments > 0) {
+            showToast(`Đã tự động xóa ${deletedReviews} đánh giá và ${deletedComments} bình luận chứa từ khóa cấm!`, 'success');
+        } else {
+            showToast('Không phát hiện đánh giá hay bình luận nào chứa từ khóa bị cấm.', 'info');
+        }
+    }
+    return { deletedReviews, deletedComments };
+};
+
 export function canManageFeedback(fb) {
     if (!state.currentUser || !fb) return false;
-    if (isAdminUser()) return true;
+    if (isAdminUser() || hasPerm('cskh')) return true;
     if (fb.targetType === 'topic') {
         const topic = state.appTopics.find(t => t.id === fb.targetId);
-        return hasPerm('moderation') || (topic && topic.ownerId === state.currentUser.id);
+        return Boolean(topic && topic.ownerId === state.currentUser.id);
     }
-    if (fb.targetType === 'rule') return hasPerm('content');
     return false;
 }
 
@@ -3125,26 +4715,58 @@ window.toggleFeedbackItemMenu = function(e, fbId) {
     });
 };
 
-// Community discussion replies
+// Community discussion replies (Threaded: Review A -> Comment B -> Reply C -> Reply D)
 window.toggleFeedbackRepliesList = function(fbId) {
     const map = fbDraftState.topic.openReplies;
     map[fbId] = !map[fbId];
     refreshFeedbackViews();
 };
 
-window.openInlineFeedbackReply = function(fbId, mentionName = '') {
+window.toggleCommentBranch = function(commentId) {
+    const map = fbDraftState.topic.collapsedBranches;
+    map[commentId] = !map[commentId];
+    refreshFeedbackViews();
+};
+
+window.openInlineFeedbackReply = function(fbId, mentionName = '', targetCommentId = '') {
     const fb = state.appFeedbacks.find(f => f.id === fbId);
     if (!fb) return;
     if (!canUserReplyToFeedback(fb)) {
         showToast('Hoàn thành ít nhất 1 lượt ôn tập chủ đề này để bình luận phản hồi!', 'info');
         return;
     }
-    fbDraftState.topic.activeReplyBox = fbId;
-    fbDraftState.topic.replyDraftText = mentionName ? `@${mentionName} ` : '';
+
+    let parentId = '';
+    let replyToName = '';
+    let replyToText = '';
+    if (targetCommentId && Array.isArray(fb.comments)) {
+        const clicked = fb.comments.find(c => c.id === targetCommentId);
+        if (clicked) {
+            parentId = clicked.id;
+            const liveU = state.appUsers.find(u => u.id === clicked.userId);
+            replyToName = liveU?.displayName || clicked.displayName || mentionName || 'Học viên';
+            replyToText = (clicked.text || '').slice(0, 90);
+            // Tự mở nhánh đang được trả lời
+            delete fbDraftState.topic.collapsedBranches[clicked.id];
+            if (clicked.parentId) delete fbDraftState.topic.collapsedBranches[clicked.parentId];
+        }
+    }
+
+    fbDraftState.topic.activeReplyBox = {
+        fbId,
+        targetCommentId: parentId,
+        parentId,
+        replyToName,
+        replyToText,
+        text: ''
+    };
+    fbDraftState.topic.replyDraftText = '';
     fbDraftState.topic.openReplies[fbId] = true;
     refreshFeedbackViews();
+
+    const inputId = parentId ? `fb-cmt-input-${fbId}-${parentId}` : `fb-cmt-input-${fbId}`;
     setTimeout(() => {
-        const inp = document.getElementById(`fb-cmt-input-${fbId}`);
+        const inp = document.getElementById(inputId);
         if (inp) {
             inp.focus();
             inp.setSelectionRange(inp.value.length, inp.value.length);
@@ -3158,31 +4780,82 @@ window.cancelInlineFeedbackReply = function() {
     refreshFeedbackViews();
 };
 
-window.onInlineReplyInput = function(el, fbId) {
+window.onInlineReplyInput = function(el, fbId, targetCommentId = '') {
     if (!el) return;
     fbDraftState.topic.replyDraftText = el.value;
-    const btn = document.getElementById(`fb-cmt-submit-${fbId}`);
+    if (fbDraftState.topic.activeReplyBox && fbDraftState.topic.activeReplyBox.fbId === fbId) {
+        fbDraftState.topic.activeReplyBox.text = el.value;
+    }
+    const btnId = targetCommentId ? `fb-cmt-submit-${fbId}-${targetCommentId}` : `fb-cmt-submit-${fbId}`;
+    const btn = document.getElementById(btnId);
     if (btn) btn.disabled = !el.value.trim();
 };
 
-window.handleSubmitFeedbackComment = async function(e, fbId) {
+window.handleSubmitFeedbackComment = async function(e, fbId, targetCommentId = '') {
     e.preventDefault();
     if (!state.currentUser) return;
     const fb = state.appFeedbacks.find(f => f.id === fbId);
     if (!fb || !canUserReplyToFeedback(fb)) return;
-    const inp = document.getElementById(`fb-cmt-input-${fbId}`);
+
+    const inputId = targetCommentId ? `fb-cmt-input-${fbId}-${targetCommentId}` : `fb-cmt-input-${fbId}`;
+    const inp = document.getElementById(inputId);
     const text = (inp?.value || '').trim().slice(0, 450);
     if (!text) return;
+
+    // 1. Chặn spam bình luận đánh giá
+    const spamCheck = checkAntiSpamLimit('topic_comment', text, fbId);
+    if (!spamCheck.allowed) {
+        if (typeof playSfx === 'function') playSfx('wrong');
+        showToast(`⏳ ${spamCheck.reason}`, 'error');
+        return;
+    }
+
+    // 2. Kiểm tra từ khóa bị cấm trong bình luận -> ghi nhật ký cho Admin & tự động xóa ngay
+    const bannedHit = findBannedKeywordMatch(text);
+    if (bannedHit) {
+        const liveT = state.appTopics.find(t => t.id === fb.targetId);
+        await logBannedViolation({
+            user: state.currentUser,
+            actionType: 'comment',
+            targetType: 'topic',
+            targetId: fb.targetId,
+            targetTitle: liveT?.title || fb.targetTitle || 'Chủ đề',
+            matchedKeyword: bannedHit,
+            content: text
+        });
+        recordAntiSpamEvent('topic_comment', text, fbId);
+        if (inp) inp.value = '';
+        fbDraftState.topic.activeReplyBox = null;
+        fbDraftState.topic.replyDraftText = '';
+        if (typeof playSfx === 'function') playSfx('wrong');
+        showToast(`🚫 Bình luận chứa từ khóa bị cấm ("${bannedHit}") và đã bị hệ thống tự động xóa!`, 'error');
+        refreshFeedbackViews();
+        return;
+    }
+    recordAntiSpamEvent('topic_comment', text, fbId);
+
+    const box = fbDraftState.topic.activeReplyBox;
+    const resolvedParentId = targetCommentId || (box && box.fbId === fbId ? (box.parentId || '') : '');
+    let replyToName = '';
+    if (resolvedParentId && Array.isArray(fb.comments)) {
+        const pObj = fb.comments.find(c => c.id === resolvedParentId);
+        if (pObj) {
+            const pUser = state.appUsers.find(u => u.id === pObj.userId);
+            replyToName = pUser?.displayName || pObj.displayName || '';
+        }
+    }
 
     const topic = state.appTopics.find(t => t.id === fb.targetId);
     const isOwner = Boolean(topic && topic.ownerId === state.currentUser.id);
     const comments = Array.isArray(fb.comments) ? [...fb.comments] : [];
     comments.push({
         id: 'fbcmt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+        parentId: resolvedParentId,
+        replyToName,
         userId: state.currentUser.id,
         displayName: state.currentUser.displayName || state.currentUser.username,
         avatarUrl: state.currentUser.avatarUrl || '',
-        isAdmin: isAdminUser() || hasPerm('moderation'),
+        isAdmin: isAdminUser() || hasPerm('cskh'),
         isOwner,
         likes: [],
         dislikes: [],
@@ -3190,6 +4863,7 @@ window.handleSubmitFeedbackComment = async function(e, fbId) {
         createdAt: new Date().toISOString()
     });
     fbDraftState.topic.openReplies[fbId] = true;
+    if (resolvedParentId) delete fbDraftState.topic.collapsedBranches[resolvedParentId];
     fbDraftState.topic.activeReplyBox = null;
     fbDraftState.topic.replyDraftText = '';
     await saveFeedbackDoc({ ...fb, comments });
@@ -3205,7 +4879,19 @@ window.deleteFeedbackComment = async function(fbId, commentId) {
     if (!target) return;
     if (target.userId !== state.currentUser.id && !canManageFeedback(fb)) return;
 
-    const comments = fb.comments.filter(c => c.id !== commentId);
+    // Thu thập bình luận này cùng toàn bộ bình luận con cháu bên trong nhánh của nó
+    const toRemove = new Set([commentId]);
+    let changed = true;
+    while (changed) {
+        changed = false;
+        fb.comments.forEach(c => {
+            if (c.parentId && toRemove.has(c.parentId) && !toRemove.has(c.id)) {
+                toRemove.add(c.id);
+                changed = true;
+            }
+        });
+    }
+    const comments = fb.comments.filter(c => !toRemove.has(c.id));
     await saveFeedbackDoc({ ...fb, comments });
     showToast('Đã xóa bình luận.', 'info');
     refreshFeedbackViews();
@@ -3237,6 +4923,33 @@ window.handleSaveFeedbackEdit = async function(e) {
     const content = (document.getElementById('fb-edit-text').value || '').trim().slice(0, 800);
     const fb = state.appFeedbacks.find(f => f.id === fbId);
     if (!fb || !content || !state.currentUser || fb.userId !== state.currentUser.id) return;
+
+    if (hasExcessiveRepeatChars(content)) {
+        if (typeof playSfx === 'function') playSfx('wrong');
+        showToast('⏳ Nội dung chỉnh sửa có quá nhiều ký tự lặp lại liên tiếp (nghi spam)!', 'error');
+        return;
+    }
+
+    const bannedHit = findBannedKeywordMatch(content);
+    if (bannedHit) {
+        const liveT = state.appTopics.find(t => t.id === fb.targetId);
+        await logBannedViolation({
+            user: state.currentUser,
+            actionType: 'edit_review',
+            targetType: 'topic',
+            targetId: fb.targetId,
+            targetTitle: liveT?.title || fb.targetTitle || 'Chủ đề',
+            matchedKeyword: bannedHit,
+            content
+        });
+        await deleteFeedbackDoc(fb.id);
+        closeModal('fb-edit-modal');
+        if (typeof playSfx === 'function') playSfx('wrong');
+        showToast(`🚫 Nội dung chỉnh sửa chứa từ khóa bị cấm ("${bannedHit}") nên bài đánh giá đã bị tự động xóa!`, 'error');
+        refreshFeedbackViews();
+        return;
+    }
+
     await saveFeedbackDoc({ ...fb, content, editedAt: new Date().toISOString() });
     closeModal('fb-edit-modal');
     showToast('Đã cập nhật bài đánh giá!', 'success');
@@ -3273,6 +4986,45 @@ window.handleSubmitFeedback = async function(e, targetType, targetId) {
     const content = (input?.value || draft.text || '').trim();
     const images = Array.isArray(draft.images) ? [...draft.images] : [];
     const tags = Array.isArray(draft.tags) ? [...draft.tags] : [];
+
+    // 1. Chặn spam đánh giá chủ đề
+    const reviewSpamCheck = checkAntiSpamLimit('topic_review', content, resolvedTopicId);
+    if (!reviewSpamCheck.allowed) {
+        if (typeof playSfx === 'function') playSfx('wrong');
+        showToast(`⏳ ${reviewSpamCheck.reason}`, 'error');
+        return;
+    }
+
+    // 2. Kiểm tra từ khóa bị cấm -> ghi nhật ký cho Admin & tự động xóa ngay
+    const reviewFullCheck = `${content} ${tags.join(' ')}`.trim();
+    const bannedHit = findBannedKeywordMatch(reviewFullCheck);
+    if (bannedHit) {
+        const liveT = state.appTopics.find(x => x.id === resolvedTopicId);
+        await logBannedViolation({
+            user: state.currentUser,
+            actionType: 'review',
+            targetType: 'topic',
+            targetId: resolvedTopicId,
+            targetTitle: liveT ? liveT.title : 'Chủ đề',
+            matchedKeyword: bannedHit,
+            content: reviewFullCheck
+        });
+        recordAntiSpamEvent('topic_review', content, resolvedTopicId);
+        if (fbDraftState[targetType]) {
+            fbDraftState[targetType].rating = 0;
+            fbDraftState[targetType].text = '';
+            fbDraftState[targetType].tags = [];
+            fbDraftState[targetType].images = [];
+            fbDraftState[targetType].wordId = '';
+        }
+        if (input) input.value = '';
+        closeChPlayWriteModal();
+        if (typeof playSfx === 'function') playSfx('wrong');
+        showToast(`🚫 Đánh giá chứa từ khóa bị cấm ("${bannedHit}") và đã bị hệ thống tự động xóa!`, 'error');
+        renderTopicFeedbackBox(resolvedTopicId);
+        return;
+    }
+    recordAntiSpamEvent('topic_review', content, resolvedTopicId);
 
     const t = state.appTopics.find(x => x.id === resolvedTopicId);
     const targetTitle = t ? t.title : 'Chủ đề';
@@ -3588,6 +5340,134 @@ export function renderFeedbackSection(containerId, targetType, targetId, heading
     }
 }
 
+export function renderThreadedReviewCommentsHtml(fbId, allComments, canManage) {
+    const idSet = new Set(allComments.map(c => c.id));
+    const childrenMap = new Map();
+    const roots = [];
+
+    allComments.forEach(c => {
+        if (c.parentId && idSet.has(c.parentId)) {
+            const arr = childrenMap.get(c.parentId) || [];
+            arr.push(c);
+            childrenMap.set(c.parentId, arr);
+        } else {
+            roots.push(c);
+        }
+    });
+
+    const countDescendants = (cid) => {
+        const direct = childrenMap.get(cid) || [];
+        return direct.reduce((sum, ch) => sum + 1 + countDescendants(ch.id), 0);
+    };
+
+    const activeBox = fbDraftState.topic.activeReplyBox;
+
+    const renderNode = (c, depth) => {
+        const cUser = state.appUsers.find(u => u.id === c.userId);
+        const cName = cUser?.displayName || c.displayName || 'Học viên';
+        const cAv = cUser?.avatarUrl || c.avatarUrl || '';
+        const cLikes = Array.isArray(c.likes) ? c.likes : [];
+        const cDislikes = Array.isArray(c.dislikes) ? c.dislikes : [];
+        const cLiked = Boolean(state.currentUser && cLikes.includes(state.currentUser.id));
+        const cDisliked = Boolean(state.currentUser && cDislikes.includes(state.currentUser.id));
+        const canDelCmt = state.currentUser && (c.userId === state.currentUser.id || canManage);
+        const directChildren = childrenMap.get(c.id) || [];
+        const totalSub = countDescendants(c.id);
+        const isCollapsed = Boolean(fbDraftState.topic.collapsedBranches[c.id]);
+        const isReplyingHere = Boolean(activeBox && activeBox.fbId === fbId && activeBox.targetCommentId === c.id);
+
+        const avatarSize = depth === 0 ? 'w-7 h-7 text-[10px]' : 'w-6 h-6 text-[9.5px]';
+        const cardTone = depth === 0
+            ? 'bg-slate-50 border-slate-200/80'
+            : 'bg-white border-slate-200/80 shadow-2xs';
+
+        // Giới hạn thụt lề tối đa 2 cấp sâu để điện thoại không bị ép hẹp, nhưng vẫn nối nhánh rõ ràng
+        const branchIndentCls = depth < 2
+            ? 'mt-2 ml-5 sm:ml-8 pl-3 border-l-2 border-brand-200/80 space-y-2'
+            : 'mt-2 space-y-2';
+
+        return `
+            <div class="fb-cmt-node">
+                <div class="p-3 rounded-2xl border ${cardTone} flex items-start justify-between gap-2">
+                    <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                        <div class="${avatarSize} rounded-full bg-brand-100 text-brand-700 font-extrabold flex items-center justify-center overflow-hidden shrink-0 mt-0.5">
+                            ${cAv ? `<img src="${escapeHtml(cAv)}" alt="Av" class="w-full h-full object-cover">` : escapeHtml(cName.charAt(0).toUpperCase())}
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                <span class="font-bold text-slate-800">${escapeHtml(cName)}</span>
+                                ${c.isOwner ? '<span class="px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-700 text-[9px] font-bold">Tác giả</span>' : ''}
+                                ${c.isAdmin && !c.isOwner ? '<span class="px-1.5 py-0.2 rounded bg-blue-100 text-brand-700 text-[9px] font-bold">Quản trị</span>' : ''}
+                                <span class="text-slate-400">· ${formatChPlayDate(c.createdAt)}</span>
+                            </div>
+                            <p class="text-xs text-slate-700 mt-1 whitespace-pre-line leading-relaxed break-words">
+                                ${c.replyToName ? `<span class="inline-block px-1.5 py-0.2 mr-1 rounded-md bg-brand-50 text-brand-700 font-bold text-[11px]">@${escapeHtml(c.replyToName)}</span>` : ''}${escapeHtml(c.text)}
+                            </p>
+                            <div class="flex flex-wrap items-center gap-1.5 mt-1.5 -ml-1">
+                                <button type="button" onclick="toggleFeedbackCommentLike('${escapeJs(fbId)}', '${escapeJs(c.id)}')"
+                                    class="gp-cmt-vote-btn ${cLiked ? 'is-liked' : ''}" title="Thích bình luận">
+                                    <i class="fa-${cLiked ? 'solid' : 'regular'} fa-thumbs-up"></i>
+                                    ${cLikes.length > 0 ? `<span>${cLikes.length}</span>` : ''}
+                                </button>
+                                <button type="button" onclick="toggleFeedbackCommentDislike('${escapeJs(fbId)}', '${escapeJs(c.id)}')"
+                                    class="gp-cmt-vote-btn ${cDisliked ? 'is-disliked' : ''}" title="Không thích bình luận">
+                                    <i class="fa-${cDisliked ? 'solid' : 'regular'} fa-thumbs-down"></i>
+                                    ${cDislikes.length > 0 ? `<span>${cDislikes.length}</span>` : ''}
+                                </button>
+                                <button type="button" onclick="openInlineFeedbackReply('${escapeJs(fbId)}', '${escapeJs(cName)}', '${escapeJs(c.id)}')"
+                                    class="gp-cmt-vote-btn">
+                                    Trả lời
+                                </button>
+                                ${totalSub > 0 ? `
+                                    <button type="button" onclick="toggleCommentBranch('${escapeJs(c.id)}')"
+                                        class="gp-cmt-vote-btn text-brand-600 font-extrabold">
+                                        <i class="fa-solid fa-chevron-${isCollapsed ? 'down' : 'up'} text-[9px]"></i>
+                                        <span>${isCollapsed ? `Xem ${totalSub} phản hồi` : `Ẩn ${totalSub} phản hồi`}</span>
+                                    </button>
+                                ` : ''}
+                            </div>
+                        </div>
+                    </div>
+                    ${canDelCmt ? `
+                        <button type="button" onclick="deleteFeedbackComment('${escapeJs(fbId)}', '${escapeJs(c.id)}')" class="text-slate-400 hover:text-rose-500 p-1 shrink-0" title="Xóa bình luận">
+                            <i class="fa-solid fa-xmark text-[11px]"></i>
+                        </button>
+                    ` : ''}
+                </div>
+
+                ${isReplyingHere ? `
+                    <form onsubmit="handleSubmitFeedbackComment(event, '${escapeJs(fbId)}', '${escapeJs(c.id)}')" class="mt-2 ml-5 sm:ml-8 p-2.5 rounded-2xl bg-brand-50/50 border border-brand-200/80 space-y-2 animate-fade-in">
+                        <div class="text-[11px] font-bold text-brand-700 flex items-center justify-between gap-2">
+                            <span><i class="fa-solid fa-reply mr-1"></i>Đang trả lời ${escapeHtml(cName)}</span>
+                            <button type="button" onclick="cancelInlineFeedbackReply()" class="text-slate-400 hover:text-rose-500"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <input id="fb-cmt-input-${escapeHtml(fbId)}-${escapeHtml(c.id)}" type="text" maxlength="450" required
+                            value="${escapeHtml(activeBox?.text || '')}"
+                            oninput="onInlineReplyInput(this, '${escapeJs(fbId)}', '${escapeJs(c.id)}')"
+                            placeholder="Nhập câu trả lời cho ${escapeHtml(cName)}..."
+                            class="w-full px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs outline-none focus:border-brand-600">
+                        <div class="flex items-center justify-end gap-2">
+                            <button type="button" onclick="cancelInlineFeedbackReply()" class="px-3 py-1 rounded-full text-[11px] font-bold text-slate-500 hover:bg-slate-200/70">Hủy</button>
+                            <button type="submit" id="fb-cmt-submit-${escapeHtml(fbId)}-${escapeHtml(c.id)}" ${(activeBox?.text || '').trim() ? '' : 'disabled'}
+                                class="px-3.5 py-1 rounded-full bg-brand-600 hover:bg-brand-700 disabled:opacity-40 text-white text-[11px] font-bold">
+                                Gửi phản hồi
+                            </button>
+                        </div>
+                    </form>
+                ` : ''}
+
+                ${(directChildren.length > 0 && !isCollapsed) ? `
+                    <div class="${branchIndentCls}">
+                        ${directChildren.map(ch => renderNode(ch, depth + 1)).join('')}
+                    </div>
+                ` : ''}
+            </div>
+        `;
+    };
+
+    return roots.map(r => renderNode(r, 0)).join('');
+}
+
 export function renderFeedbackItemHtml(fb, showTargetLink = false) {
     const isResolved = fb.status === 'resolved';
     const canManage = canManageFeedback(fb);
@@ -3609,7 +5489,8 @@ export function renderFeedbackItemHtml(fb, showTargetLink = false) {
 
     const nestedComments = Array.isArray(fb.comments) ? fb.comments : [];
     const isRepliesOpen = Boolean(fbDraftState.topic.openReplies[fb.id]);
-    const isReplyingHere = fbDraftState.topic.activeReplyBox === fb.id;
+    const activeReplyBox = fbDraftState.topic.activeReplyBox;
+    const isReplyingToRoot = Boolean(activeReplyBox && activeReplyBox.fbId === fb.id && !activeReplyBox.targetCommentId);
     const isMenuOpen = fbDraftState.topic.openMenuId === fb.id;
     const hasMenuActions = isMine || canManage || canDel;
 
@@ -3752,7 +5633,7 @@ export function renderFeedbackItemHtml(fb, showTargetLink = false) {
                             <span>${nestedComments.length} bình luận</span>
                         </button>
                     ` : ''}
-                    <button type="button" onclick="openInlineFeedbackReply('${escapeJs(fb.id)}', '${escapeJs(displayName)}')"
+                    <button type="button" onclick="openInlineFeedbackReply('${escapeJs(fb.id)}', '', '')"
                         class="gp-helpful-btn">
                         <i class="fa-regular fa-comment-dots text-xs"></i>
                         <span>Bình luận</span>
@@ -3774,17 +5655,17 @@ export function renderFeedbackItemHtml(fb, showTargetLink = false) {
                 </div>
             ` : ''}
 
-            <!-- Inline Comment Composer -->
-            ${isReplyingHere ? `
-                <form onsubmit="handleSubmitFeedbackComment(event, '${escapeJs(fb.id)}')" class="mt-3 pl-3.5 border-l-2 border-brand-500 space-y-2 animate-fade-in">
+            <!-- Inline Comment Composer cho bài đánh giá A (tạo bình luận gốc B) -->
+            ${isReplyingToRoot ? `
+                <form onsubmit="handleSubmitFeedbackComment(event, '${escapeJs(fb.id)}', '')" class="mt-3 p-3 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2 animate-fade-in">
                     <input id="fb-cmt-input-${escapeHtml(fb.id)}" type="text" maxlength="450" required
-                        value="${escapeHtml(fbDraftState.topic.replyDraftText || '')}"
-                        oninput="onInlineReplyInput(this, '${escapeJs(fb.id)}')"
-                        placeholder="Viết bình luận phản hồi bài đánh giá..."
-                        class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs outline-none focus:border-brand-600">
+                        value="${escapeHtml(activeReplyBox?.text || '')}"
+                        oninput="onInlineReplyInput(this, '${escapeJs(fb.id)}', '')"
+                        placeholder="Viết bình luận cho đánh giá này..."
+                        class="w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs outline-none focus:border-brand-600">
                     <div class="flex items-center justify-end gap-2">
-                        <button type="button" onclick="cancelInlineFeedbackReply()" class="px-3 py-1 rounded-full text-xs font-bold text-slate-500 hover:bg-slate-100">Hủy</button>
-                        <button type="submit" id="fb-cmt-submit-${escapeHtml(fb.id)}" ${(fbDraftState.topic.replyDraftText || '').trim() ? '' : 'disabled'}
+                        <button type="button" onclick="cancelInlineFeedbackReply()" class="px-3 py-1 rounded-full text-xs font-bold text-slate-500 hover:bg-slate-200/70">Hủy</button>
+                        <button type="submit" id="fb-cmt-submit-${escapeHtml(fb.id)}" ${(activeReplyBox?.text || '').trim() ? '' : 'disabled'}
                             class="px-4 py-1 rounded-full bg-brand-600 hover:bg-brand-700 disabled:opacity-40 text-white text-xs font-bold">
                             Gửi
                         </button>
@@ -3792,58 +5673,10 @@ export function renderFeedbackItemHtml(fb, showTargetLink = false) {
                 </form>
             ` : ''}
 
-            <!-- Nested Discussion Comments with Like & Dislike -->
+            <!-- Threaded Discussion Comments (A -> B -> C -> D phân nhánh rõ ràng) -->
             ${(isRepliesOpen && nestedComments.length > 0) ? `
-                <div class="mt-3 pl-3.5 border-l-2 border-slate-200 space-y-2.5 animate-fade-in">
-                    ${nestedComments.map(c => {
-                        const cUser = state.appUsers.find(u => u.id === c.userId);
-                        const cName = cUser?.displayName || c.displayName || 'Học viên';
-                        const cAv = cUser?.avatarUrl || c.avatarUrl || '';
-                        const cLikes = Array.isArray(c.likes) ? c.likes : [];
-                        const cDislikes = Array.isArray(c.dislikes) ? c.dislikes : [];
-                        const cLiked = Boolean(state.currentUser && cLikes.includes(state.currentUser.id));
-                        const cDisliked = Boolean(state.currentUser && cDislikes.includes(state.currentUser.id));
-                        const canDelCmt = state.currentUser && (c.userId === state.currentUser.id || canManage);
-                        return `
-                            <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-start justify-between gap-2">
-                                <div class="flex items-start gap-2.5 min-w-0 flex-1">
-                                    <div class="w-7 h-7 rounded-full bg-brand-100 text-brand-700 font-extrabold text-[10px] flex items-center justify-center overflow-hidden shrink-0 mt-0.5">
-                                        ${cAv ? `<img src="${escapeHtml(cAv)}" alt="Av" class="w-full h-full object-cover">` : escapeHtml(cName.charAt(0).toUpperCase())}
-                                    </div>
-                                    <div class="min-w-0 flex-1">
-                                        <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-                                            <span class="font-bold text-slate-800">${escapeHtml(cName)}</span>
-                                            ${c.isOwner ? '<span class="px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-700 text-[9px] font-bold">Tác giả</span>' : ''}
-                                            ${c.isAdmin && !c.isOwner ? '<span class="px-1.5 py-0.2 rounded bg-blue-100 text-brand-700 text-[9px] font-bold">Quản trị</span>' : ''}
-                                            <span class="text-slate-400">· ${formatChPlayDate(c.createdAt)}</span>
-                                        </div>
-                                        <p class="text-xs text-slate-700 mt-1 whitespace-pre-line leading-relaxed break-words">${escapeHtml(c.text)}</p>
-                                        <div class="flex items-center gap-1.5 mt-1.5 -ml-1">
-                                            <button type="button" onclick="toggleFeedbackCommentLike('${escapeJs(fb.id)}', '${escapeJs(c.id)}')"
-                                                class="gp-cmt-vote-btn ${cLiked ? 'is-liked' : ''}" title="Thích bình luận">
-                                                <i class="fa-${cLiked ? 'solid' : 'regular'} fa-thumbs-up"></i>
-                                                ${cLikes.length > 0 ? `<span>${cLikes.length}</span>` : ''}
-                                            </button>
-                                            <button type="button" onclick="toggleFeedbackCommentDislike('${escapeJs(fb.id)}', '${escapeJs(c.id)}')"
-                                                class="gp-cmt-vote-btn ${cDisliked ? 'is-disliked' : ''}" title="Không thích bình luận">
-                                                <i class="fa-${cDisliked ? 'solid' : 'regular'} fa-thumbs-down"></i>
-                                                ${cDislikes.length > 0 ? `<span>${cDislikes.length}</span>` : ''}
-                                            </button>
-                                            <button type="button" onclick="openInlineFeedbackReply('${escapeJs(fb.id)}', '${escapeJs(cName)}')"
-                                                class="gp-cmt-vote-btn">
-                                                Trả lời
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                                ${canDelCmt ? `
-                                    <button type="button" onclick="deleteFeedbackComment('${escapeJs(fb.id)}', '${escapeJs(c.id)}')" class="text-slate-400 hover:text-rose-500 p-1 shrink-0" title="Xóa bình luận">
-                                        <i class="fa-solid fa-xmark text-[11px]"></i>
-                                    </button>
-                                ` : ''}
-                            </div>
-                        `;
-                    }).join('')}
+                <div class="mt-3.5 pt-3 border-t border-slate-100 space-y-3 animate-fade-in">
+                    ${renderThreadedReviewCommentsHtml(fb.id, nestedComments, canManage)}
                 </div>
             ` : ''}
         </div>
@@ -3957,7 +5790,7 @@ const RC_THEMES = {
     sunset:    { label: 'Hoàng Hôn', primary: '#ea580c', bubble: 'linear-gradient(135deg, #f97316 0%, #ef4444 100%)', avatar: 'linear-gradient(135deg, #f97316 0%, #e11d48 100%)' }
 };
 
-const RC_QUICK_REACTIONS = ['👍', '❤️', '😄', '🙏'];
+const RC_QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '😡'];
 
 const RC_TICKET_STATUS_META = {
     open:       { label: 'Chờ phản hồi',  icon: 'fa-circle-dot',   cls: 'bg-amber-50 text-amber-700 border-amber-200/80' },
@@ -3973,6 +5806,7 @@ const DEFAULT_AUTO_REPLY_CONFIG = {
     greetingImageUrl: '',
     autoReplyOnMessage: true,
     autoReplyCooldown: 'day', // 'day' | '30m' | 'always'
+    otherRouteTo: 'both', // 'both' | 'content' | 'moderation'
     autoReplyText: 'Cảm ơn {name} đã nhắn cho CSKH! 🙏 Tụi mình đã tiếp nhận tin nhắn và sẽ phản hồi bạn trong giây lát nhé.',
     autoReplyImageUrl: '',
     flows: [
@@ -4040,6 +5874,19 @@ const DEFAULT_AUTO_REPLY_CONFIG = {
             autoBotReply: 'Về **Bảng xếp hạng (BXH)**:\n• **100đ** mỗi câu đúng + thưởng chính xác (tối đa **100đ**) + thưởng tốc độ (tối đa **150đ**).\n• Chỉ lượt ôn đủ toàn bộ từ của chủ đề mới ghi kỷ lục nhé!\n---\nVề **Chia sẻ chủ đề**: Mở chủ đề → bấm **Chia sẻ** → bật Công khai hoặc gửi **Mã chia sẻ / Copy link** cho bạn bè là học chung được liền 🚀',
             autoBotImageUrl: '',
             placeholder: 'Bạn còn thắc mắc gì thêm cứ nhắn CSKH nhé...'
+        },
+        {
+            id: 'account_support',
+            enabled: true,
+            title: 'Hỗ trợ tài khoản / mật khẩu / đăng nhập',
+            category: 'account',
+            routeTo: 'accounts',
+            attachMode: 'none',
+            keywords: 'tài khoản, mật khẩu, đăng nhập, quên pass, bị khóa, đổi tên',
+            autoUserText: 'Chào CSKH, mình cần hỗ trợ về tài khoản / đăng nhập ạ!',
+            autoBotReply: 'Chào {name}, bộ phận **Quản lý tài khoản** đã tiếp nhận yêu cầu của bạn! 🔐\n---\nBạn cho tụi mình biết **tên đăng nhập (@username)** và vấn đề bạn đang gặp phải (quên mật khẩu, đổi tên, lỗi đăng nhập...) để hỗ trợ nhanh nhé!',
+            autoBotImageUrl: '',
+            placeholder: 'Nhập tên đăng nhập và vấn đề tài khoản của bạn...'
         }
     ],
     quickReplies: [
@@ -4052,6 +5899,7 @@ const DEFAULT_AUTO_REPLY_CONFIG = {
 };
 
 const RC_FAQ_PRESETS = [];
+const VALID_ROUTE_KEYS = ['content', 'moderation', 'accounts', 'both', 'all'];
 
 export function getRuleChatConfig() {
     const cfg = state.appRuleChatConfig && typeof state.appRuleChatConfig === 'object' ? state.appRuleChatConfig : {};
@@ -4065,6 +5913,7 @@ export function getRuleChatConfig() {
         greetingImageUrl: typeof cfg.greetingImageUrl === 'string' ? cfg.greetingImageUrl : '',
         autoReplyOnMessage: cfg.autoReplyOnMessage !== false,
         autoReplyCooldown: ['day', '30m', 'always'].includes(cfg.autoReplyCooldown) ? cfg.autoReplyCooldown : 'day',
+        otherRouteTo: VALID_ROUTE_KEYS.includes(cfg.otherRouteTo) ? cfg.otherRouteTo : 'both',
         autoReplyText: typeof cfg.autoReplyText === 'string' ? cfg.autoReplyText : DEFAULT_AUTO_REPLY_CONFIG.autoReplyText,
         autoReplyImageUrl: typeof cfg.autoReplyImageUrl === 'string' ? cfg.autoReplyImageUrl : '',
         flows,
@@ -4073,7 +5922,7 @@ export function getRuleChatConfig() {
 }
 
 export function canEditAutoReplyConfig(user = state.currentUser) {
-    return isAdminUser(user) || hasPerm('content', user);
+    return isAdminUser(user) || hasPerm('cskh', user);
 }
 
 export async function saveRuleChatConfigDoc(cfgObj) {
@@ -4116,11 +5965,15 @@ const ruleChatState = {
     autoSendImage: (safeStorage.get('vocaflow_chat_auto_send_img_v1') !== false),
     selectedRuleId: '',
     selectedTopicId: '',
+    manualAttachment: false,
+    dismissedContextKey: '',
+    lastContextKey: '',
     category: 'suggestion',
     activeFlowId: null,
     isBotTyping: false,
     adminActiveThreadId: null,
     adminFilter: 'all',
+    adminFlowFilter: 'all', // 'all' | 'flow:<id>' | 'other'
     showStaffNote: false,
     replyTo: { popup: null, admin: null },
     editingMsg: { popup: null, admin: null },
@@ -4135,7 +5988,7 @@ let typingStopTimer = null;
 let remoteTypingRefreshTimer = null;
 
 export function isRuleChatStaff(user = state.currentUser) {
-    return isAdminUser(user) || hasPerm('content', user) || hasPerm('moderation', user);
+    return isAdminUser(user) || hasPerm('cskh', user);
 }
 
 export function getThreadMeta(threadUserId) {
@@ -4219,18 +6072,112 @@ export async function deleteRuleChatMessageDoc(msgId) {
     setSaveStatus('offline');
 }
 
+const RC_ROUTE_META = {
+    content:    { label: 'Nhóm Nội dung',         short: 'Nội dung',     icon: 'fa-book-open',   cls: 'bg-emerald-50 text-emerald-700 border-emerald-200/80' },
+    moderation: { label: 'Nhóm Kiểm duyệt',       short: 'Kiểm duyệt',   icon: 'fa-gavel',       cls: 'bg-amber-50 text-amber-700 border-amber-200/80' },
+    accounts:   { label: 'Nhóm QL tài khoản',     short: 'QL tài khoản', icon: 'fa-user-gear',   cls: 'bg-sky-50 text-sky-700 border-sky-200/80' },
+    both:       { label: 'Nội dung & Kiểm duyệt', short: 'ND & KD',      icon: 'fa-users',       cls: 'bg-blue-50 text-[#0084ff] border-blue-200/80' },
+    all:        { label: 'Tất cả 3 nhóm',         short: 'Cả 3 nhóm',    icon: 'fa-layer-group', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200/80' }
+};
+
+export function normalizeFlowRouteTo(fl) {
+    if (!fl) return 'content';
+    if (VALID_ROUTE_KEYS.includes(fl.routeTo)) return fl.routeTo;
+    if (fl.category === 'abuse') return 'moderation';
+    if (fl.category === 'account') return 'accounts';
+    return 'content';
+}
+
+export function canStaffViewRoute(routeTo, user = state.currentUser) {
+    if (!user) return false;
+    return isAdminUser(user) || hasPerm('cskh', user);
+}
+
+export function canStaffViewFlow(flowObj, user = state.currentUser) {
+    return canStaffViewRoute(normalizeFlowRouteTo(flowObj), user);
+}
+
+export function canStaffViewOtherCategory(cfg = getRuleChatConfig(), user = state.currentUser) {
+    return canStaffViewRoute(cfg.otherRouteTo || 'both', user);
+}
+
+export function getInboxCategoryFlows(cfg = getRuleChatConfig(), user = state.currentUser) {
+    const enabledFlows = (cfg.flows || []).filter(f => f && f.enabled !== false && String(f.title || '').trim());
+    return enabledFlows.filter(f => canStaffViewFlow(f, user));
+}
+
+export function classifyThreadSuggestedFlows(messages, cfg = getRuleChatConfig()) {
+    const activeFlows = (cfg.flows || []).filter(f => f && f.enabled !== false && String(f.title || '').trim());
+    const validFlowIds = new Set(activeFlows.map(f => f.id));
+    const list = Array.isArray(messages) ? messages : [];
+
+    // Nếu hội thoại có tin nhắn mới sau mốc "Đã giải quyết" gần nhất -> phân loại theo phiên hiện tại
+    let sliceStart = 0;
+    for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i]?.isStatusNotice) {
+            const hasNewerUserMsg = list.slice(i + 1).some(m => !m.isStaff && !m.isAutoBot && !m.recalled);
+            if (hasNewerUserMsg) sliceStart = i + 1;
+            break;
+        }
+    }
+    const activeSlice = list.slice(sliceStart);
+
+    const matchedFlowIds = new Set();
+    let primaryFlowId = '';
+    const activeUserRoutes = new Set();
+
+    activeSlice.forEach(m => {
+        if (!m || m.recalled) return;
+        if (!m.isStaff && !m.isAutoBot) {
+            if (m.category === 'abuse' || m.routeTo === 'moderation') activeUserRoutes.add('moderation');
+            else if (m.category === 'account' || m.routeTo === 'accounts') activeUserRoutes.add('accounts');
+            else activeUserRoutes.add('content');
+        }
+        if (m.flowId && validFlowIds.has(m.flowId)) {
+            matchedFlowIds.add(m.flowId);
+            primaryFlowId = m.flowId;
+            return;
+        }
+        if (m.flowPromptId && validFlowIds.has(m.flowPromptId)) {
+            matchedFlowIds.add(m.flowPromptId);
+            primaryFlowId = m.flowPromptId;
+            return;
+        }
+        if (!m.isStaff && !m.isAutoBot && m.text) {
+            const kwHit = findMatchingKeywordFlow(m.text, { flows: activeFlows });
+            if (kwHit && validFlowIds.has(kwHit.id)) {
+                matchedFlowIds.add(kwHit.id);
+                primaryFlowId = kwHit.id;
+            }
+        }
+    });
+
+    const primaryFlow = primaryFlowId ? activeFlows.find(f => f.id === primaryFlowId) : null;
+    const isOtherCategory = matchedFlowIds.size === 0;
+    const primaryRouteTo = primaryFlow
+        ? normalizeFlowRouteTo(primaryFlow)
+        : (activeUserRoutes.size === 1 && activeUserRoutes.has('moderation')
+            ? 'moderation'
+            : (activeUserRoutes.size === 1 && activeUserRoutes.has('accounts')
+                ? 'accounts'
+                : (cfg.otherRouteTo || 'both')));
+
+    return {
+        matchedFlowIds,
+        primaryFlowId,
+        primaryFlowTitle: primaryFlow ? primaryFlow.title : '',
+        primaryRouteTo,
+        isOtherCategory
+    };
+}
+
 export function canStaffViewThread(threadObj, user = state.currentUser) {
     if (!user || !threadObj) return false;
-    if (isAdminUser(user)) return true;
-    const canContent = hasPerm('content', user);
-    const canMod = hasPerm('moderation', user);
-    if (canContent && canMod) return true;
-    if (canContent) return true;
-    if (canMod) return threadObj.hasAbuseReport;
-    return false;
+    return isAdminUser(user) || hasPerm('cskh', user);
 }
 
 export function getRuleChatThreads(respectRoleFilter = true) {
+    const cfg = getRuleChatConfig();
     const map = new Map();
     state.appRuleChats.forEach(m => {
         if (!m || !m.threadUserId) return;
@@ -4262,7 +6209,17 @@ export function getRuleChatThreads(respectRoleFilter = true) {
         if (m.isStaff && !m.isAutoBot && !m.readByUser) th.unreadForUser++;
     });
 
-    let list = Array.from(map.values());
+    let list = Array.from(map.values()).map(th => {
+        const cls = classifyThreadSuggestedFlows(th.messages, cfg);
+        return {
+            ...th,
+            matchedFlowIds: cls.matchedFlowIds,
+            primaryFlowId: cls.primaryFlowId,
+            primaryFlowTitle: cls.primaryFlowTitle,
+            primaryRouteTo: cls.primaryRouteTo,
+            isOtherCategory: cls.isOtherCategory
+        };
+    });
     if (respectRoleFilter && isRuleChatStaff()) list = list.filter(th => canStaffViewThread(th));
 
     return list.sort((a, b) => {
@@ -4274,6 +6231,7 @@ export function getRuleChatThreads(respectRoleFilter = true) {
 export function getRuleChatUnreadCountForCurrentUser() {
     if (!state.currentUser) return 0;
     if (isRuleChatStaff()) return getRuleChatThreads(true).reduce((sum, th) => sum + th.unreadForStaff, 0);
+    if (!canUseFeedbackBubble()) return 0;
     return state.appRuleChats.filter(m => m.threadUserId === state.currentUser.id && m.isStaff && !m.isAutoBot && !m.readByUser).length;
 }
 
@@ -4678,8 +6636,14 @@ export function resetRuleChatOnLogout() {
     ruleChatState.showMsgSearch = false;
     ruleChatState.msgSearchQuery = '';
     ruleChatState.activeFlowId = null;
+    ruleChatState.selectedRuleId = '';
+    ruleChatState.selectedTopicId = '';
+    ruleChatState.manualAttachment = false;
+    ruleChatState.dismissedContextKey = '';
+    ruleChatState.lastContextKey = '';
     ruleChatState.isBotTyping = false;
     ruleChatState.adminActiveThreadId = null;
+    ruleChatState.adminFlowFilter = 'all';
     ruleChatState.replyTo = { popup: null, admin: null };
     ruleChatState.editingMsg = { popup: null, admin: null };
     ruleChatState.pendingImage = { popup: '', admin: '' };
@@ -4689,12 +6653,56 @@ export function resetRuleChatOnLogout() {
     document.getElementById('rule-chat-popup')?.classList.add('hidden');
 }
 
+export function getCurrentPageChatContext(forceRuleId = null) {
+    if (state.currentView === 'rules') {
+        const isSearching = Boolean((state.rulesSearchQuery || '').trim());
+        const isCheatsheet = state.rulesDisplayMode === 'cheatsheet';
+        const rid = forceRuleId || state.activeRuleId || '';
+        if (!isSearching && !isCheatsheet && rid) {
+            return { type: 'rule', id: rid, key: `rule:${rid}` };
+        }
+        return { type: 'none', id: '', key: `none:rules:${isCheatsheet ? 'cs' : 'search'}` };
+    }
+    if (['topic-detail', 'flashcard', 'matching', 'fill'].includes(state.currentView) && window.currentTopicId) {
+        return { type: 'topic', id: window.currentTopicId, key: `topic:${window.currentTopicId}` };
+    }
+    // Các tab như Cộng đồng, Chủ đề của tôi, Hồ sơ, Trang tác giả... -> KHÔNG gợi ý đính kèm gì!
+    return { type: 'none', id: '', key: `none:${state.currentView || 'home'}` };
+}
+
+export function syncRuleChatContextFromView(forceRuleId = null) {
+    if (!canUseFeedbackBubble()) return;
+    const ctx = getCurrentPageChatContext(forceRuleId);
+
+    if (ctx.key !== ruleChatState.lastContextKey) {
+        ruleChatState.lastContextKey = ctx.key;
+        ruleChatState.manualAttachment = false;
+        ruleChatState.dismissedContextKey = '';
+    }
+
+    if (ruleChatState.manualAttachment || ruleChatState.dismissedContextKey === ctx.key) {
+        return;
+    }
+
+    if (ctx.type === 'rule') {
+        ruleChatState.selectedRuleId = ctx.id;
+        ruleChatState.selectedTopicId = '';
+        if (ruleChatState.category === 'abuse') ruleChatState.category = 'suggestion';
+    } else if (ctx.type === 'topic') {
+        ruleChatState.selectedRuleId = '';
+        ruleChatState.selectedTopicId = ctx.id;
+    } else {
+        ruleChatState.selectedRuleId = '';
+        ruleChatState.selectedTopicId = '';
+    }
+}
+
 export function updateRuleChatWidgetVisibility() {
     const widget = document.getElementById('rule-chat-widget');
     const popup = document.getElementById('rule-chat-popup');
     if (!widget) return;
 
-    if (!state.currentUser || isRuleChatStaff()) {
+    if (!state.currentUser || !canUseFeedbackBubble()) {
         ruleChatState.isOpen = false;
         widget.classList.add('hidden');
         popup?.classList.add('hidden');
@@ -4704,16 +6712,14 @@ export function updateRuleChatWidgetVisibility() {
 
     widget.classList.remove('hidden');
     updateRuleChatSoundIcon();
-
-    if (state.currentView === 'rules' && state.activeRuleId && !ruleChatState.selectedRuleId) {
-        ruleChatState.selectedRuleId = state.activeRuleId;
-    }
-    if (state.currentView === 'topic-detail' && currentTopicId && !ruleChatState.selectedTopicId) {
-        ruleChatState.selectedTopicId = currentTopicId;
-    }
+    syncRuleChatContextFromView();
 
     updateRuleChatUnreadBadges();
-    if (ruleChatState.isOpen) renderRuleChatPopup(false);
+    if (ruleChatState.isOpen) {
+        populateRuleChatSelectOptions();
+        updateRuleChatContextSummary();
+        renderRuleChatPopup(false);
+    }
 }
 
 export function updateRuleChatUnreadBadges() {
@@ -4728,9 +6734,8 @@ export function updateRuleChatUnreadBadges() {
 }
 
 export function syncRuleChatActiveRule(ruleId) {
-    if (!ruleId || isRuleChatStaff()) return;
-    const inp = document.getElementById('rc-input');
-    if (!inp || !inp.value.trim()) ruleChatState.selectedRuleId = ruleId;
+    if (!canUseFeedbackBubble()) return;
+    syncRuleChatContextFromView(ruleId || null);
     if (ruleChatState.isOpen) {
         populateRuleChatSelectOptions();
         updateRuleChatContextSummary();
@@ -4773,20 +6778,22 @@ export function updateRuleChatContextSummary() {
     const tagBtn = document.getElementById('rc-btn-tag');
     if (!bar || !el) return;
 
-    const isAbuse = ruleChatState.category === 'abuse';
-    const r = !isAbuse && ruleChatState.selectedRuleId ? state.appRules.find(x => x.id === ruleChatState.selectedRuleId) : null;
-    const t = isAbuse && ruleChatState.selectedTopicId ? state.appTopics.find(x => x.id === ruleChatState.selectedTopicId) : null;
+    const r = ruleChatState.selectedRuleId ? state.appRules.find(x => x.id === ruleChatState.selectedRuleId) : null;
+    const t = (!r && ruleChatState.selectedTopicId) ? state.appTopics.find(x => x.id === ruleChatState.selectedTopicId) : null;
 
-    // Chỉ hiện thanh đính kèm khi học viên thực sự chọn 1 bài Quy tắc hoặc 1 Chủ đề cụ thể
+    // Chỉ hiện thanh gợi ý đính kèm khi đang ở bài Quy tắc / Chủ đề cụ thể (hoặc đã chọn thủ công)
     const hasExplicitTarget = Boolean(r || t);
     bar.classList.toggle('hidden', !hasExplicitTarget);
     if (tagBtn) tagBtn.classList.toggle('is-active', ruleChatState.showContextBar || hasExplicitTarget);
-    if (!hasExplicitTarget) return;
+    if (!hasExplicitTarget) {
+        el.innerHTML = '';
+        return;
+    }
 
     const targetTxt = t
-        ? `Đính kèm chủ đề: ${t.title}`
+        ? `Đính kèm Chủ đề: ${t.title}`
         : `Đính kèm Bài ${r.num || ''} · ${r.category || r.title}`;
-    const iconCls = t ? 'fa-folder-open text-slate-500' : 'fa-book-bookmark text-[#0084ff]';
+    const iconCls = t ? 'fa-folder-open text-emerald-600' : 'fa-book-bookmark text-[#0084ff]';
 
     el.innerHTML = `
         <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200/90 text-[11px] font-semibold text-slate-700 min-w-0 max-w-full">
@@ -4797,6 +6804,9 @@ export function updateRuleChatContextSummary() {
 }
 
 window.clearRuleChatAttachmentTag = function() {
+    const ctx = getCurrentPageChatContext();
+    ruleChatState.dismissedContextKey = ctx.key;
+    ruleChatState.manualAttachment = false;
     ruleChatState.selectedRuleId = '';
     ruleChatState.selectedTopicId = '';
     ruleChatState.category = 'suggestion';
@@ -4842,11 +6852,25 @@ window.setRuleChatCategory = function(catKey) {
 
 window.onRuleChatSelectRule = function(ruleId) {
     ruleChatState.selectedRuleId = ruleId || '';
+    if (ruleChatState.selectedRuleId) {
+        ruleChatState.selectedTopicId = '';
+        ruleChatState.manualAttachment = true;
+    } else {
+        ruleChatState.manualAttachment = false;
+        ruleChatState.dismissedContextKey = getCurrentPageChatContext().key;
+    }
     updateRuleChatContextSummary();
 };
 
 window.onRuleChatSelectTopic = function(topicId) {
     ruleChatState.selectedTopicId = topicId || '';
+    if (ruleChatState.selectedTopicId) {
+        ruleChatState.selectedRuleId = '';
+        ruleChatState.manualAttachment = true;
+    } else {
+        ruleChatState.manualAttachment = false;
+        ruleChatState.dismissedContextKey = getCurrentPageChatContext().key;
+    }
     updateRuleChatContextSummary();
 };
 
@@ -4888,6 +6912,7 @@ window.openRuleChatWidget = function(preferredRuleId = null) {
         navigateTo('admin');
         return;
     }
+    if (!canUseFeedbackBubble()) return;
     if (preferredRuleId) {
         ruleChatState.selectedRuleId = preferredRuleId;
         ruleChatState.category = 'bug';
@@ -4899,7 +6924,7 @@ window.openRuleChatWidget = function(preferredRuleId = null) {
 };
 
 window.toggleRuleChatWidget = function(forceOpen = null) {
-    if (!state.currentUser || isRuleChatStaff()) return;
+    if (!state.currentUser || !canUseFeedbackBubble()) return;
     const popup = document.getElementById('rule-chat-popup');
     const fabIcon = document.getElementById('rc-fab-icon');
     if (!popup) return;
@@ -4917,6 +6942,7 @@ window.toggleRuleChatWidget = function(forceOpen = null) {
     if (!nextOpen) toggleRuleChatPlusMenu(false);
     if (nextOpen) {
         toggleRuleChatPlusMenu(false);
+        syncRuleChatContextFromView();
         ensureRuleChatEmojiGrid();
         renderRuleChatPopup(true);
         markRuleChatThreadAsRead(state.currentUser.id, false);
@@ -5034,7 +7060,7 @@ export function playCskhScriptSequence(threadUserId, flow, isKeywordTriggered = 
                 threadUsername: state.currentUser.username || '',
                 senderId: 'system_support_bot',
                 senderName: 'CSKH',
-                senderRole: flow.routeTo === 'moderation' ? 'moderation' : 'content',
+                senderRole: flow.routeTo === 'moderation' ? 'moderation' : (flow.routeTo === 'accounts' ? 'accounts' : 'content'),
                 isStaff: true,
                 isAutoBot: true,
                 isKeywordAutoReply: Boolean(isKeywordTriggered),
@@ -5072,10 +7098,19 @@ export function playCskhScriptSequence(threadUserId, flow, isKeywordTriggered = 
 }
 
 window.startGuidedChatFlow = async function(flowId) {
-    if (!state.currentUser || isRuleChatStaff()) return;
+    if (!state.currentUser || !canUseFeedbackBubble()) return;
     const cfg = getRuleChatConfig();
     const flow = cfg.flows.find(f => f.id === flowId);
     if (!flow) return;
+
+    const flowSpam = checkAntiSpamLimit('chat', `flow:${flow.id}`);
+    if (!flowSpam.allowed) {
+        if (typeof playSfx === 'function') playSfx('wrong');
+        showRuleChatSpamBanner(flowSpam.reason, flowSpam.waitSec);
+        showToast(`⏳ ${flowSpam.reason}`, 'error');
+        return;
+    }
+    recordAntiSpamEvent('chat', `flow:${flow.id}`);
 
     ruleChatState.activeFlowId = flowId;
     ruleChatState.category = flow.category || 'suggestion';
@@ -5181,7 +7216,7 @@ window.setRuleChatTicketStatus = async function(threadUserId, nextStatus) {
             threadUsername: thUser?.username || '',
             senderId: state.currentUser.id,
             senderName: state.currentUser.displayName || state.currentUser.username,
-            senderRole: isAdminUser() ? 'admin' : (hasPerm('content') ? 'content' : 'moderation'),
+            senderRole: isAdminUser() ? 'admin' : 'cskh',
             isStaff: true,
             isAutoBot: true,
             isStatusNotice: true,
@@ -5210,7 +7245,7 @@ window.toggleRuleChatPinThread = async function(threadUserId) {
 };
 
 window.rateRuleChatSupport = async function(stars) {
-    if (!state.currentUser || isRuleChatStaff()) return;
+    if (!state.currentUser || !canUseFeedbackBubble()) return;
     const score = Math.max(1, Math.min(5, Number(stars) || 5));
     await saveRuleChatMetaDoc(state.currentUser.id, { rating: score, ratedAt: new Date().toISOString() });
     if (typeof playSfx === 'function') playSfx('correct');
@@ -5228,6 +7263,7 @@ window.toggleRuleChatSuggestions = function(forceVal = null) {
 
 export function getFlowVisualMeta(fl) {
     const cat = fl?.category || 'suggestion';
+    if (cat === 'account' || fl?.routeTo === 'accounts') return { icon: 'fa-user-gear', bg: 'bg-sky-50 text-sky-600 border border-sky-200/70', danger: false };
     if (cat === 'bug') return { icon: 'fa-bug', bg: 'bg-rose-50 text-rose-600 border border-rose-200/70', danger: false };
     if (cat === 'abuse') return { icon: 'fa-shield-halved', bg: 'bg-amber-50 text-amber-600 border border-amber-200/70', danger: false };
     if (cat === 'question') return { icon: 'fa-circle-question', bg: 'bg-sky-50 text-sky-600 border border-sky-200/70', danger: false };
@@ -5386,9 +7422,18 @@ window.insertRuleChatEmoji = function(em) {
 };
 
 window.sendRuleChatSticker = async function(stickerId) {
-    if (!state.currentUser || isRuleChatStaff()) return;
+    if (!state.currentUser || !canUseFeedbackBubble()) return;
     const st = RC_STICKERS.find(s => s.id === stickerId);
     if (!st) return;
+
+    const stickerSpam = checkAntiSpamLimit('chat', `sticker:${st.id}`);
+    if (!stickerSpam.allowed) {
+        if (typeof playSfx === 'function') playSfx('wrong');
+        showRuleChatSpamBanner(stickerSpam.reason, stickerSpam.waitSec);
+        showToast(`⏳ ${stickerSpam.reason}`, 'error');
+        return;
+    }
+    recordAntiSpamEvent('chat', `sticker:${st.id}`);
 
     ruleChatState.showEmoji = false;
     document.getElementById('rc-emoji-drawer')?.classList.add('hidden');
@@ -5522,22 +7567,255 @@ window.clearRuleChatReplyTo = function(target = 'popup') {
     syncRuleChatReplyPreview(target);
 };
 
+// ---------------- ZALO-STYLE REACTIONS & CONTEXT MENU FOR CHAT BUBBLE ----------------
+let zlChatLongPressTimer = null;
+let zlChatLongPressStart = { x: 0, y: 0 };
+let zlChatLongPressFired = false;
+
+window.closeZaloChatContextMenu = function() {
+    const menu = document.getElementById('zl-chat-context-menu');
+    if (menu) {
+        menu.classList.add('hidden');
+        menu.innerHTML = '';
+    }
+    document.querySelectorAll('.zl-msg-shell.is-pressing').forEach(el => el.classList.remove('is-pressing'));
+};
+
+if (typeof document !== 'undefined' && !window.__zlChatCtxGlobalBound) {
+    window.__zlChatCtxGlobalBound = true;
+    document.addEventListener('click', () => window.closeZaloChatContextMenu());
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') window.closeZaloChatContextMenu();
+    });
+    document.addEventListener('scroll', () => window.closeZaloChatContextMenu(), true);
+}
+
 window.toggleRuleChatReaction = async function(msgId, emoji) {
     if (!state.currentUser) return;
     const msg = state.appRuleChats.find(m => m.id === msgId);
-    if (!msg) return;
+    if (!msg || msg.recalled) return;
 
-    const reactions = { ...(msg.reactions || {}) };
-    const users = Array.isArray(reactions[emoji]) ? [...reactions[emoji]] : [];
-    const pos = users.indexOf(state.currentUser.id);
-    if (pos >= 0) users.splice(pos, 1);
-    else users.push(state.currentUser.id);
+    const uid = state.currentUser.id;
+    const reactions = {};
+    Object.entries(msg.reactions || {}).forEach(([k, arr]) => {
+        if (Array.isArray(arr) && arr.length > 0) reactions[k] = [...arr];
+    });
 
-    if (users.length > 0) reactions[emoji] = users;
-    else delete reactions[emoji];
+    const alreadyHadSame = Array.isArray(reactions[emoji]) && reactions[emoji].includes(uid);
+    // Mỗi người thả 1 biểu cảm giống Zalo (bấm lại cùng icon để bỏ, bấm icon khác để đổi)
+    Object.keys(reactions).forEach(k => {
+        reactions[k] = reactions[k].filter(id => id !== uid);
+        if (reactions[k].length === 0) delete reactions[k];
+    });
+    if (!alreadyHadSame) {
+        reactions[emoji] = [...(reactions[emoji] || []), uid];
+    }
 
+    window.closeZaloChatContextMenu();
     await saveRuleChatMessageDoc({ ...msg, reactions });
     refreshRuleChatUI(false);
+};
+
+window.positionZaloHoverPicker = function(anchorEl) {
+    if (!anchorEl) return;
+    const picker = anchorEl.querySelector('.zl-hover-picker');
+    if (!picker) return;
+    const scroller = anchorEl.closest('#rc-body, #admin-rc-messages') || document.documentElement;
+    const contRect = scroller.getBoundingClientRect();
+    const anchRect = anchorEl.getBoundingClientRect();
+    const pickerW = picker.offsetWidth || 206;
+    const pad = 8;
+
+    // Căn giữa phía trên nút Like rồi kẹp gọn trong khung chat để không bao giờ bị cắt mép
+    let targetLeft = anchRect.left + (anchRect.width / 2) - (pickerW / 2);
+    const minLeft = contRect.left + pad;
+    const maxLeft = contRect.right - pickerW - pad;
+    if (targetLeft < minLeft) targetLeft = minLeft;
+    if (targetLeft > maxLeft) targetLeft = maxLeft;
+
+    picker.style.right = 'auto';
+    picker.style.left = `${Math.round(targetLeft - anchRect.left)}px`;
+};
+
+window.toggleZaloChatQuickLike = async function(e, msgId) {
+    if (e) e.stopPropagation();
+    if (!state.currentUser) return;
+    const msg = state.appRuleChats.find(m => m.id === msgId);
+    if (!msg || msg.recalled) return;
+
+    const uid = state.currentUser.id;
+    const curReactions = msg.reactions || {};
+    const myExisting = Object.entries(curReactions).find(([, arr]) => Array.isArray(arr) && arr.includes(uid))?.[0] || '';
+    if (myExisting) {
+        // Nếu đã thả cảm xúc bất kỳ -> bấm nút góc để bỏ cảm xúc đó
+        return window.toggleRuleChatReaction(msgId, myExisting);
+    }
+    // Chưa thả -> bấm nhanh nút góc sẽ thả Like 👍
+    return window.toggleRuleChatReaction(msgId, '👍');
+};
+
+window.recallRuleChatMessage = function(msgId) {
+    const msg = state.appRuleChats.find(m => m.id === msgId);
+    if (!msg || !state.currentUser || msg.recalled) return;
+    if (msg.senderId !== state.currentUser.id) return;
+
+    window.closeZaloChatContextMenu();
+    openConfirmModal(
+        'Thu hồi tin nhắn?',
+        'Tin nhắn này sẽ được thu hồi với cả hai phía và hiển thị là "Tin nhắn đã được thu hồi".',
+        async () => {
+            await saveRuleChatMessageDoc({
+                ...msg,
+                recalled: true,
+                recalledAt: new Date().toISOString(),
+                text: '',
+                imageUrl: '',
+                sticker: null,
+                reactions: {}
+            });
+            refreshRuleChatUI(false);
+            showToast('Đã thu hồi tin nhắn.', 'info');
+        }
+    );
+};
+
+window.openZaloChatContextMenu = function(e, msgId, surface = 'popup') {
+    if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+    }
+    const msg = state.appRuleChats.find(m => m.id === msgId);
+    if (!msg || !state.currentUser) return;
+
+    const menu = document.getElementById('zl-chat-context-menu');
+    if (!menu) return;
+
+    const isRecalled = Boolean(msg.recalled);
+    const isOwn = msg.senderId === state.currentUser.id;
+    const canEdit = Boolean(isOwn && msg.text && !msg.isAutoBot && !msg.sticker && !isRecalled);
+    const canRecall = Boolean(isOwn && !msg.isAutoBot && !isRecalled);
+    const canDel = Boolean(isOwn || isRuleChatStaff());
+    const meta = getThreadMeta(msg.threadUserId);
+    const isPinnedMsg = meta.pinnedMessageId === msg.id;
+
+    const myPicked = Object.entries(msg.reactions || {}).find(([, arr]) => Array.isArray(arr) && arr.includes(state.currentUser.id))?.[0] || '';
+
+    const parts = [];
+    if (!isRecalled) {
+        parts.push(`
+            <div class="flex items-center justify-between gap-1 px-1.5 py-1.5 mb-1 border-b border-slate-100">
+                ${RC_QUICK_REACTIONS.map(em => `
+                    <button type="button" onclick="toggleRuleChatReaction('${escapeJs(msg.id)}', '${em}')"
+                        class="zl-ctx-emoji-btn ${myPicked === em ? 'is-picked' : ''}" title="Thả ${em}">${em}</button>
+                `).join('')}
+            </div>
+        `);
+        parts.push(`
+            <button type="button" onclick="closeZaloChatContextMenu(); setRuleChatReplyTo('${escapeJs(msg.id)}', '${surface}')" class="zl-ctx-item">
+                <i class="fa-solid fa-reply text-[#0068ff] w-4 text-center"></i>
+                <span>Trả lời</span>
+            </button>
+        `);
+        if (msg.text) {
+            parts.push(`
+                <button type="button" onclick="closeZaloChatContextMenu(); copyRuleChatMessage('${escapeJs(msg.id)}')" class="zl-ctx-item">
+                    <i class="fa-regular fa-copy text-slate-600 w-4 text-center"></i>
+                    <span>Sao chép</span>
+                </button>
+            `);
+        }
+        parts.push(`
+            <button type="button" onclick="closeZaloChatContextMenu(); togglePinRuleChatMessage('${escapeJs(msg.id)}')" class="zl-ctx-item">
+                <i class="fa-solid fa-thumbtack ${isPinnedMsg ? 'text-amber-500' : 'text-slate-500'} w-4 text-center"></i>
+                <span>${isPinnedMsg ? 'Bỏ ghim tin nhắn' : 'Ghim tin nhắn'}</span>
+            </button>
+        `);
+        if (canEdit) {
+            parts.push(`
+                <button type="button" onclick="closeZaloChatContextMenu(); startEditRuleChatMessage('${escapeJs(msg.id)}', '${surface}')" class="zl-ctx-item">
+                    <i class="fa-solid fa-pen text-amber-600 w-4 text-center"></i>
+                    <span>Chỉnh sửa</span>
+                </button>
+            `);
+        }
+        if (canRecall) {
+            parts.push(`
+                <button type="button" onclick="recallRuleChatMessage('${escapeJs(msg.id)}')" class="zl-ctx-item">
+                    <i class="fa-solid fa-rotate-left text-rose-500 w-4 text-center"></i>
+                    <span>Thu hồi</span>
+                </button>
+            `);
+        }
+    }
+    if (canDel) {
+        parts.push(`
+            <button type="button" onclick="closeZaloChatContextMenu(); confirmDeleteRuleChatMessage('${escapeJs(msg.id)}')" class="zl-ctx-item is-danger">
+                <i class="fa-regular fa-trash-can w-4 text-center"></i>
+                <span>Xóa tin nhắn</span>
+            </button>
+        `);
+    }
+
+    if (parts.length === 0) return;
+
+    menu.innerHTML = parts.join('');
+    menu.classList.remove('hidden');
+
+    const rawX = e.clientX ?? e.touches?.[0]?.clientX ?? e.changedTouches?.[0]?.clientX ?? (window.innerWidth / 2);
+    const rawY = e.clientY ?? e.touches?.[0]?.clientY ?? e.changedTouches?.[0]?.clientY ?? (window.innerHeight / 2);
+
+    const rect = menu.getBoundingClientRect();
+    const mw = Math.max(225, rect.width || 225);
+    const mh = Math.max(120, rect.height || 240);
+    const left = Math.max(10, Math.min(window.innerWidth - mw - 10, rawX));
+    const top = Math.max(10, Math.min(window.innerHeight - mh - 10, rawY));
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+};
+
+window.onZaloChatTouchStart = function(e, msgId, surface = 'popup') {
+    if (e.target.closest('button')) return;
+    const touch = e.touches?.[0];
+    if (!touch) return;
+    zlChatLongPressFired = false;
+    zlChatLongPressStart = { x: touch.clientX, y: touch.clientY };
+    clearTimeout(zlChatLongPressTimer);
+    const el = e.currentTarget;
+    el.classList.add('is-pressing');
+    zlChatLongPressTimer = setTimeout(() => {
+        zlChatLongPressFired = true;
+        el.classList.remove('is-pressing');
+        if (navigator.vibrate) {
+            try { navigator.vibrate(22); } catch (err) {}
+        }
+        window.openZaloChatContextMenu({
+            preventDefault: () => {},
+            stopPropagation: () => {},
+            clientX: zlChatLongPressStart.x,
+            clientY: zlChatLongPressStart.y
+        }, msgId, surface);
+    }, 450);
+};
+
+window.onZaloChatTouchMove = function(e) {
+    if (!zlChatLongPressTimer) return;
+    const touch = e.touches?.[0];
+    if (!touch) return;
+    if (Math.hypot(touch.clientX - zlChatLongPressStart.x, touch.clientY - zlChatLongPressStart.y) > 10) {
+        clearTimeout(zlChatLongPressTimer);
+        zlChatLongPressTimer = null;
+        e.currentTarget?.classList.remove('is-pressing');
+    }
+};
+
+window.onZaloChatTouchEnd = function(e) {
+    clearTimeout(zlChatLongPressTimer);
+    zlChatLongPressTimer = null;
+    e.currentTarget?.classList.remove('is-pressing');
+    if (zlChatLongPressFired) {
+        e.preventDefault();
+        setTimeout(() => { zlChatLongPressFired = false; }, 80);
+    }
 };
 
 export function formatChatRichTextHtml(rawText, searchQuery = '') {
@@ -5683,11 +7961,15 @@ export function renderChatMessagesListHtml(messages, isStaffViewer, surface = 'p
                 ? '<span class="px-1.5 py-0.5 rounded bg-blue-50 text-[#0084ff] text-[9px] font-bold">Tự động</span>'
                 : (m.senderRole === 'admin'
                     ? '<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[9px] font-bold">Admin</span>'
-                    : (m.senderRole === 'content'
+                    : (m.senderRole === 'cskh'
+                        ? '<span class="px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 text-[9px] font-bold">CSKH</span>'
+                        : (m.senderRole === 'content'
                         ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[9px] font-bold">Nội dung</span>'
                         : (m.senderRole === 'moderation'
                             ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 text-[9px] font-bold">Kiểm duyệt</span>'
-                            : ''))));
+                            : (m.senderRole === 'accounts'
+                                ? '<span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 text-[9px] font-bold">QL tài khoản</span>'
+                                : ''))))));
 
         const ruleBadgeHtml = m.ruleId ? `
             <div class="mb-1 flex flex-wrap items-center gap-1">
@@ -5735,68 +8017,74 @@ export function renderChatMessagesListHtml(messages, isStaffViewer, surface = 'p
 
         const inlineHelperHtml = '';
 
-        const reactionsEntries = Object.entries(m.reactions || {}).filter(([, arr]) => Array.isArray(arr) && arr.length > 0);
-        const reactionsHtml = reactionsEntries.length > 0 ? `
-            <div class="flex flex-wrap items-center gap-1 -mt-1.5 relative z-10 ${isMine ? 'justify-end pr-1.5' : 'justify-start pl-1.5'}">
-                ${reactionsEntries.map(([em, arr]) => {
-                    const reacted = state.currentUser && arr.includes(state.currentUser.id);
-                    return `<button type="button" onclick="toggleRuleChatReaction('${escapeJs(m.id)}', '${em}')" class="rc-react-pill shadow-xs ${reacted ? 'is-mine' : ''}">${em}${arr.length > 1 ? `<span>${arr.length}</span>` : ''}</button>`;
-                }).join('')}
+        const isRecalled = Boolean(m.recalled);
+        const reactionsEntries = isRecalled
+            ? []
+            : Object.entries(m.reactions || {}).filter(([, arr]) => Array.isArray(arr) && arr.length > 0);
+        const totalReactCount = reactionsEntries.reduce((sum, [, arr]) => sum + arr.length, 0);
+        const myPickedReact = (!isRecalled && state.currentUser)
+            ? (reactionsEntries.find(([, arr]) => arr.includes(state.currentUser.id))?.[0] || '')
+            : '';
+
+        // Thanh biểu cảm & nút Like góc dưới phải giống Zalo
+        const zaloFooterHtml = !isRecalled ? `
+            <div class="zl-corner-dock ${isMine ? 'is-mine' : 'is-other'}">
+                ${totalReactCount > 0 ? `
+                    <button type="button" onclick="toggleZaloChatQuickLike(event, '${escapeJs(m.id)}')"
+                        class="zl-react-count-pill ${myPickedReact ? 'is-mine' : ''}" title="Bấm để bỏ / thả biểu cảm">
+                        <span class="inline-flex items-center -space-x-0.5">${reactionsEntries.slice(0, 3).map(([em]) => `<span>${em}</span>`).join('')}</span>
+                        <span>${totalReactCount}</span>
+                    </button>
+                ` : ''}
+                <div class="zl-like-anchor" onmouseenter="positionZaloHoverPicker(this)">
+                    <div class="zl-hover-picker ${isMine ? 'is-mine' : 'is-other'}" onclick="event.stopPropagation()">
+                        ${RC_QUICK_REACTIONS.map(em => `
+                            <button type="button" onclick="toggleRuleChatReaction('${escapeJs(m.id)}', '${em}')"
+                                class="zl-hover-emoji ${myPickedReact === em ? 'is-picked' : ''}" title="Thả ${em}">${em}</button>
+                        `).join('')}
+                    </div>
+                    <button type="button" onclick="toggleZaloChatQuickLike(event, '${escapeJs(m.id)}')"
+                        class="zl-like-btn ${myPickedReact ? 'is-active' : ''}" title="Bấm để Thích · Rê chuột để chọn icon">
+                        ${myPickedReact && myPickedReact !== '👍'
+                            ? `<span class="text-[12px] leading-none">${myPickedReact}</span>`
+                            : `<i class="fa-${myPickedReact === '👍' ? 'solid' : 'regular'} fa-thumbs-up text-[11px]"></i>`}
+                    </button>
+                </div>
             </div>
         ` : '';
 
-        const actionsHtml = `
-            <div class="rc-msg-actions ${isMine ? 'is-mine' : 'is-other'} inline-flex items-center gap-0.5 bg-white border border-slate-200/90 rounded-full px-1.5 py-0.5 shadow-md">
-                ${RC_QUICK_REACTIONS.map(em => `
-                    <button type="button" onclick="toggleRuleChatReaction('${escapeJs(m.id)}', '${em}')" class="w-6 h-6 rounded-full hover:bg-slate-100 text-xs flex items-center justify-center transition-transform hover:scale-125" title="Thả ${em}">${em}</button>
-                `).join('')}
-                <span class="w-px h-3.5 bg-slate-200 mx-0.5"></span>
-                <button type="button" onclick="setRuleChatReplyTo('${escapeJs(m.id)}', '${surface}')" class="w-6 h-6 rounded-full hover:bg-blue-50 text-slate-500 hover:text-[#0084ff] text-[10px] flex items-center justify-center" title="Trả lời">
-                    <i class="fa-solid fa-reply"></i>
-                </button>
-                <button type="button" onclick="togglePinRuleChatMessage('${escapeJs(m.id)}')" class="w-6 h-6 rounded-full hover:bg-amber-50 ${isPinnedMsg ? 'text-amber-500' : 'text-slate-500 hover:text-amber-500'} text-[10px] flex items-center justify-center" title="${isPinnedMsg ? 'Bỏ ghim' : 'Ghim tin nhắn'}">
-                    <i class="fa-solid fa-thumbtack"></i>
-                </button>
-                ${m.text ? `
-                    <button type="button" onclick="copyRuleChatMessage('${escapeJs(m.id)}')" class="w-6 h-6 rounded-full hover:bg-slate-100 text-slate-500 hover:text-slate-800 text-[10px] flex items-center justify-center" title="Sao chép">
-                        <i class="fa-regular fa-copy"></i>
-                    </button>
-                ` : ''}
-                ${canEdit ? `
-                    <button type="button" onclick="startEditRuleChatMessage('${escapeJs(m.id)}', '${surface}')" class="w-6 h-6 rounded-full hover:bg-amber-50 text-slate-500 hover:text-amber-600 text-[10px] flex items-center justify-center" title="Chỉnh sửa">
-                        <i class="fa-solid fa-pen"></i>
-                    </button>
-                ` : ''}
-                ${canDel ? `
-                    <button type="button" onclick="confirmDeleteRuleChatMessage('${escapeJs(m.id)}')" class="w-6 h-6 rounded-full hover:bg-rose-50 text-slate-500 hover:text-rose-500 text-[10px] flex items-center justify-center" title="Gỡ tin nhắn">
-                        <i class="fa-solid fa-trash-can"></i>
-                    </button>
-                ` : ''}
+        const isOnlyThumb = !isRecalled && m.text === '👍' && !m.imageUrl && !m.ruleId && !m.topicId && !m.replyTo && !m.sticker;
+        const editedSpan = m.editedAt ? '<span class="text-[9.5px] opacity-75 italic ml-1">(đã sửa)</span>' : '';
+
+        const bubbleInner = isRecalled
+            ? `<div class="zl-recalled-bubble px-3.5 py-2 text-xs italic text-slate-400">Tin nhắn đã được thu hồi</div>`
+            : (m.sticker
+                ? `<div class="rc-sticker-card pb-4"><span class="text-4xl leading-none">${m.sticker.emoji}</span><span class="text-[11px] font-bold text-slate-600">${escapeHtml(m.sticker.label)}</span></div>`
+                : (isOnlyThumb
+                    ? `<div class="px-2 pt-0.5 pb-3 text-3xl leading-none select-none">👍</div>`
+                    : `<div class="${isMine ? 'msg-bubble-me' : 'msg-bubble-other'} px-3.5 pt-2.5 pb-3.5 text-[13.5px] leading-relaxed break-words">
+                        ${ruleBadgeHtml}${topicBadgeHtml}${replyQuoteHtml}
+                        ${m.text ? `<div class="whitespace-pre-line">${formatChatRichTextHtml(m.text, searchQuery)}${editedSpan}</div>` : ''}
+                        ${imageHtml}${inlineHelperHtml}
+                    </div>`));
+
+        const shellEvents = `oncontextmenu="openZaloChatContextMenu(event, '${escapeJs(m.id)}', '${surface}')" ontouchstart="onZaloChatTouchStart(event, '${escapeJs(m.id)}', '${surface}')" ontouchmove="onZaloChatTouchMove(event)" ontouchend="onZaloChatTouchEnd(event)" ontouchcancel="onZaloChatTouchEnd(event)"`;
+
+        const contentInner = `
+            <div class="zl-msg-shell ${isRecalled ? 'is-recalled' : ''}" ${shellEvents}>
+                ${bubbleInner}
+                ${zaloFooterHtml}
             </div>
         `;
 
-        const isOnlyThumb = m.text === '👍' && !m.imageUrl && !m.ruleId && !m.topicId && !m.replyTo && !m.sticker;
-        const editedSpan = m.editedAt ? '<span class="text-[9.5px] opacity-75 italic ml-1">(đã sửa)</span>' : '';
-        const contentInner = m.sticker
-            ? `<div class="rc-sticker-card"><span class="text-4xl leading-none">${m.sticker.emoji}</span><span class="text-[11px] font-bold text-slate-600">${escapeHtml(m.sticker.label)}</span></div>`
-            : (isOnlyThumb
-                ? `<div class="text-3xl leading-none py-0.5 select-none">👍</div>`
-                : `<div class="${isMine ? 'msg-bubble-me' : 'msg-bubble-other'} px-3.5 py-2.5 text-[13.5px] leading-relaxed break-words">
-                    ${ruleBadgeHtml}${topicBadgeHtml}${replyQuoteHtml}
-                    ${m.text ? `<div class="whitespace-pre-line">${formatChatRichTextHtml(m.text, searchQuery)}${editedSpan}</div>` : ''}
-                    ${imageHtml}${inlineHelperHtml}
-                </div>`);
-
         if (isMine) {
             htmlParts.push(`
-                <div id="rc-msg-${surface}-${escapeHtml(m.id)}" class="rc-msg-row flex justify-end transition-colors">
+                <div id="rc-msg-${surface}-${escapeHtml(m.id)}" class="rc-msg-row flex justify-end transition-colors ${isRecalled ? '' : 'mb-2'}">
                     <div class="rc-bubble-wrap flex flex-col items-end">
-                        ${actionsHtml}
                         ${isStaffViewer ? `<div class="text-[10.5px] font-semibold text-slate-500 mb-1 px-1 flex items-center gap-1.5">${escapeHtml(senderName)} ${roleTag}</div>` : ''}
                         ${contentInner}
-                        ${reactionsHtml}
                         ${idx === lastMsgIndex ? `
-                            <div class="text-[10.5px] text-slate-400 mt-1 px-1 flex items-center gap-1">
+                            <div class="text-[10.5px] text-slate-400 mt-2.5 px-1 flex items-center gap-1">
                                 <span>${formatChatTimeShort(m.createdAt)}</span>
                                 ${(!m.isStaff && m.readByStaff) ? '· Đã xem' : ''}
                                 ${(m.isStaff && !m.isAutoBot && m.readByUser) ? '· Đã xem' : ''}
@@ -5807,19 +8095,17 @@ export function renderChatMessagesListHtml(messages, isStaffViewer, surface = 'p
             `);
         } else {
             htmlParts.push(`
-                <div id="rc-msg-${surface}-${escapeHtml(m.id)}" class="rc-msg-row flex items-end gap-2 transition-colors">
-                    <div class="w-7 h-7 rounded-full ${m.isStaff ? 'msg-avatar-grad text-white' : 'bg-blue-100 text-[#0084ff]'} text-[11px] font-extrabold flex items-center justify-center overflow-hidden shrink-0 mb-0.5">
+                <div id="rc-msg-${surface}-${escapeHtml(m.id)}" class="rc-msg-row flex items-end gap-2 transition-colors ${isRecalled ? '' : 'mb-2'}">
+                    <div class="w-7 h-7 rounded-full ${m.isStaff ? 'msg-avatar-grad text-white' : 'bg-blue-100 text-[#0084ff]'} text-[11px] font-extrabold flex items-center justify-center overflow-hidden shrink-0 mb-1">
                         ${(maskAsCskh || m.isAutoBot)
                             ? '<i class="fa-solid fa-headset text-xs"></i>'
                             : (senderAvatar ? `<img src="${escapeHtml(senderAvatar)}" alt="Avatar" class="w-full h-full object-cover">` : escapeHtml(senderName.charAt(0).toUpperCase()))}
                     </div>
                     <div class="rc-bubble-wrap flex flex-col items-start">
-                        ${actionsHtml}
                         <div class="text-[10.5px] font-bold text-slate-500 mb-1 px-1 flex items-center gap-1.5">
                             <span>${escapeHtml(senderName)}</span>${roleTag}
                         </div>
                         ${contentInner}
-                        ${reactionsHtml}
                     </div>
                 </div>
             `);
@@ -5906,7 +8192,7 @@ export function renderChatMessagesListHtml(messages, isStaffViewer, surface = 'p
 }
 
 export function renderRuleChatPopup(scrollToBottom = false) {
-    if (!state.currentUser || isRuleChatStaff()) return;
+    if (!state.currentUser || !canUseFeedbackBubble()) return;
     const popup = document.getElementById('rule-chat-popup');
     const body = document.getElementById('rc-body');
     const titleEl = document.getElementById('rc-header-title');
@@ -5961,7 +8247,7 @@ export function renderRuleChatPopup(scrollToBottom = false) {
 
 window.handleRuleChatPopupSend = async function(e) {
     if (e) e.preventDefault();
-    if (!state.currentUser || isRuleChatStaff()) return;
+    if (!state.currentUser || !canUseFeedbackBubble()) return;
     const inp = document.getElementById('rc-input');
     let text = (inp?.value || '').trim();
 
@@ -5980,18 +8266,28 @@ window.handleRuleChatPopupSend = async function(e) {
     const imageUrl = ruleChatState.pendingImage.popup || '';
     if (!text && !imageUrl) text = '👍';
 
+    // Chặn spam cho bong bóng chat CSKH
+    const chatSpam = checkAntiSpamLimit('chat', imageUrl && !text ? '' : text);
+    if (!chatSpam.allowed) {
+        if (typeof playSfx === 'function') playSfx('wrong');
+        showRuleChatSpamBanner(chatSpam.reason, chatSpam.waitSec);
+        showToast(`⏳ ${chatSpam.reason}`, 'error');
+        return;
+    }
+    recordAntiSpamEvent('chat', imageUrl && !text ? '' : text);
+
     let ruleId = '', ruleTitle = '', topicId = '', topicTitle = '';
     const category = ruleChatState.category || 'suggestion';
     const routeTo = category === 'abuse' ? 'moderation' : 'content';
 
-    if (category === 'abuse') {
-        topicId = ruleChatState.selectedTopicId || '';
-        const t = topicId ? state.appTopics.find(x => x.id === topicId) : null;
-        topicTitle = t ? `${t.title}${t.shareCode ? ' (' + t.shareCode + ')' : ''}` : '';
-    } else {
-        ruleId = ruleChatState.selectedRuleId || '';
-        const r = ruleId ? state.appRules.find(x => x.id === ruleId) : null;
+    if (ruleChatState.selectedRuleId) {
+        ruleId = ruleChatState.selectedRuleId;
+        const r = state.appRules.find(x => x.id === ruleId);
         ruleTitle = r ? `Bài ${r.num || ''} · ${r.title}` : '';
+    } else if (ruleChatState.selectedTopicId) {
+        topicId = ruleChatState.selectedTopicId;
+        const t = state.appTopics.find(x => x.id === topicId);
+        topicTitle = t ? `${t.title}${t.shareCode ? ' (' + t.shareCode + ')' : ''}` : '';
     }
 
     const metaPatch = { typingUserAt: 0 };
@@ -6051,7 +8347,7 @@ export function findMatchingKeywordFlow(userText, cfg) {
 }
 
 export function maybeTriggerAutoReplyWithImage(threadUserId, latestUserText = '') {
-    if (!state.currentUser || isRuleChatStaff() || !threadUserId) return;
+    if (!state.currentUser || !canUseFeedbackBubble() || !threadUserId) return;
     const cfg = getRuleChatConfig();
     if (!cfg.enabled) return;
 
@@ -6156,7 +8452,7 @@ window.confirmDeleteRuleChatThread = function(threadUserId, displayName) {
 export function refreshRuleChatUI(scrollToBottom = false) {
     updateRuleChatWidgetVisibility();
     updateAdminFeedbackBadge();
-    if (!isRuleChatStaff() && ruleChatState.isOpen && state.currentUser) {
+    if (canUseFeedbackBubble() && ruleChatState.isOpen && state.currentUser) {
         renderRuleChatPopup(scrollToBottom);
         markRuleChatThreadAsRead(state.currentUser.id, false);
     }
@@ -6168,17 +8464,30 @@ export function refreshRuleChatUI(scrollToBottom = false) {
 // ---------------- ADMIN FEEDBACK SUB-TABS, 2-COLUMN INBOX & AUTO-REPLY EDITOR ----------------
 export function updateAdminFeedbackBadge() {
     if (!state.currentUser) return;
-    const canTopic = isAdminUser() || hasPerm('moderation');
-    const canRule = isRuleChatStaff();
+    const isSuper = isAdminUser();
+    const canFb = isSuper || hasPerm('cskh');
 
-    const topicOpen = canTopic ? state.appFeedbacks.filter(fb => fb.targetType === 'topic' && fb.status !== 'resolved').length : 0;
-    const ruleUnread = canRule ? getRuleChatThreads(true).reduce((sum, th) => sum + th.unreadForStaff, 0) : 0;
-    const totalPending = topicOpen + ruleUnread;
+    const topicOpen = canFb ? state.appFeedbacks.filter(fb => fb.targetType === 'topic' && fb.status !== 'resolved').length : 0;
+    const ruleUnread = canFb ? getRuleChatThreads(true).reduce((sum, th) => sum + th.unreadForStaff, 0) : 0;
+    const fbPending = topicOpen + ruleUnread;
+    const lockReqPending = isSuper ? (state.appLockRequests || []).filter(r => r.status === 'pending').length : 0;
+    const navTotal = fbPending + lockReqPending;
 
-    const badgeTxt = totalPending > 99 ? '99+' : totalPending;
-    ['admin-fb-pending-badge', 'nav-admin-badge', 'mnav-admin-badge'].forEach(id => {
+    const fbBadgeEl = document.getElementById('admin-fb-pending-badge');
+    if (fbBadgeEl) {
+        fbBadgeEl.textContent = fbPending > 99 ? '99+' : fbPending;
+        fbBadgeEl.classList.toggle('hidden', fbPending === 0);
+    }
+    const usersBadgeEl = document.getElementById('admin-users-pending-badge');
+    if (usersBadgeEl) {
+        usersBadgeEl.textContent = lockReqPending > 99 ? '99+' : lockReqPending;
+        usersBadgeEl.classList.toggle('hidden', lockReqPending === 0);
+    }
+
+    const navTxt = navTotal > 99 ? '99+' : navTotal;
+    ['nav-admin-badge', 'mnav-admin-badge'].forEach(id => {
         const el = document.getElementById(id);
-        if (el) { el.textContent = badgeTxt; el.classList.toggle('hidden', totalPending === 0); }
+        if (el) { el.textContent = navTxt; el.classList.toggle('hidden', navTotal === 0); }
     });
 
     const topicBadge = document.getElementById('admin-fb-topic-badge');
@@ -6188,7 +8497,7 @@ export function updateAdminFeedbackBadge() {
 }
 
 window.switchAdminFeedbackSubtab = function(subtab) {
-    const canTopic = isAdminUser() || hasPerm('moderation');
+    const canTopic = isAdminUser() || hasPerm('cskh');
     const canRule = isRuleChatStaff();
     const canAuto = canEditAutoReplyConfig();
 
@@ -6219,69 +8528,243 @@ window.switchAdminFeedbackSubtab = function(subtab) {
     else if (subtab === 'autoreply' && canAuto) renderAdminAutoReplyEditor(true);
 };
 
+window.setAdminFbTopicFilter = function(filterKey) {
+    adminFbViewState.topicFilter = filterKey || 'all';
+    document.querySelectorAll('#admin-fb-topic-filter-pills .afbt-pill').forEach(btn => {
+        const act = btn.dataset.afbtf === adminFbViewState.topicFilter;
+        btn.className = act
+            ? 'afbt-pill px-2.5 py-1 rounded-lg text-[11px] font-bold bg-brand-600 text-white whitespace-nowrap'
+            : 'afbt-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 whitespace-nowrap';
+    });
+    renderAdminFeedbacks();
+};
+
+window.selectAdminFbTopic = function(topicId) {
+    adminFbViewState.selectedTopicId = topicId;
+    renderAdminFeedbacks();
+};
+
+window.markAllTopicFeedbacksResolved = async function(topicId) {
+    if (!topicId) return;
+    const targets = state.appFeedbacks.filter(fb => fb.targetType === 'topic' && fb.targetId === topicId && fb.status !== 'resolved' && canManageFeedback(fb));
+    if (targets.length === 0) return;
+    for (const fb of targets) {
+        await saveFeedbackDoc({ ...fb, status: 'resolved' });
+    }
+    showToast(`Đã đánh dấu xử lý xong ${targets.length} đánh giá của chủ đề này!`, 'success');
+    refreshFeedbackViews();
+};
+
+export function buildAdminFeedbackTopicGroups() {
+    const map = new Map();
+    state.appFeedbacks.forEach(fb => {
+        if (!fb || fb.targetType !== 'topic') return;
+        const tid = fb.targetId || 'unknown';
+        let grp = map.get(tid);
+        if (!grp) {
+            const liveTopic = state.appTopics.find(t => t.id === tid);
+            grp = {
+                topicId: tid,
+                title: liveTopic?.title || fb.targetTitle || 'Chủ đề đã xóa',
+                shareCode: liveTopic?.shareCode || '',
+                ownerName: liveTopic?.ownerName || '',
+                exists: Boolean(liveTopic),
+                reviews: [],
+                openCount: 0,
+                commentCount: 0,
+                ratingSum: 0,
+                lowCount: 0,
+                latestAt: ''
+            };
+            map.set(tid, grp);
+        }
+        grp.reviews.push(fb);
+        const r = Number(fb.rating) || 5;
+        grp.ratingSum += r;
+        if (r <= 3) grp.lowCount++;
+        if (fb.status !== 'resolved') grp.openCount++;
+        grp.commentCount += Array.isArray(fb.comments) ? fb.comments.length : 0;
+        if (!grp.latestAt || new Date(fb.createdAt || 0) > new Date(grp.latestAt || 0)) {
+            grp.latestAt = fb.createdAt || '';
+        }
+    });
+
+    return Array.from(map.values()).map(g => ({
+        ...g,
+        avgRating: g.reviews.length > 0 ? (g.ratingSum / g.reviews.length) : 0
+    })).sort((a, b) => {
+        if ((b.openCount > 0) !== (a.openCount > 0)) return b.openCount > 0 ? 1 : -1;
+        return new Date(b.latestAt || 0) - new Date(a.latestAt || 0);
+    });
+}
+
 window.renderAdminFeedbacks = function() {
     updateAdminFeedbackBadge();
-    const canTopic = isAdminUser() || hasPerm('moderation');
+    const canTopic = isAdminUser() || hasPerm('cskh');
     const canRule = isRuleChatStaff();
 
     if (state.currentAdminFbSubtab === 'topic' && !canTopic && canRule) state.currentAdminFbSubtab = 'rulechat';
     else if (state.currentAdminFbSubtab === 'rulechat' && !canRule && canTopic) state.currentAdminFbSubtab = 'topic';
     switchAdminFeedbackSubtab(state.currentAdminFbSubtab);
 
-    const statsBar = document.getElementById('admin-fb-stats-bar');
-    if (statsBar && canTopic) {
+    if (canTopic) {
+        renderAdminBannedKeywordsUI();
+
         const allTopicFbs = state.appFeedbacks.filter(fb => fb.targetType === 'topic');
-        const openCnt = allTopicFbs.filter(fb => fb.status !== 'resolved').length;
-        const fiveStarCnt = allTopicFbs.filter(fb => (Number(fb.rating) || 5) === 5).length;
-        const avgAll = allTopicFbs.length > 0
-            ? (allTopicFbs.reduce((s, f) => s + (Number(f.rating) || 5), 0) / allTopicFbs.length).toFixed(1)
-            : '—';
-        statsBar.innerHTML = `
-            <div class="p-3 rounded-2xl bg-white border border-slate-200/80 flex items-center gap-3">
-                <div class="w-9 h-9 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center shrink-0"><i class="fa-regular fa-comments"></i></div>
-                <div><div class="text-[10px] font-bold text-slate-400 uppercase">Tổng bình luận</div><div class="text-lg font-black text-slate-900">${allTopicFbs.length}</div></div>
-            </div>
-            <div class="p-3 rounded-2xl bg-white border border-slate-200/80 flex items-center gap-3">
-                <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0"><i class="fa-solid fa-hourglass-half"></i></div>
-                <div><div class="text-[10px] font-bold text-slate-400 uppercase">Chờ xử lý</div><div class="text-lg font-black text-amber-600">${openCnt}</div></div>
-            </div>
-            <div class="p-3 rounded-2xl bg-white border border-slate-200/80 flex items-center gap-3">
-                <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-500 flex items-center justify-center shrink-0"><i class="fa-solid fa-award"></i></div>
-                <div><div class="text-[10px] font-bold text-slate-400 uppercase">Đánh giá 5★</div><div class="text-lg font-black text-amber-600">${fiveStarCnt}</div></div>
-            </div>
-            <div class="p-3 rounded-2xl bg-white border border-slate-200/80 flex items-center gap-3">
-                <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0"><i class="fa-solid fa-star text-amber-400"></i></div>
-                <div><div class="text-[10px] font-bold text-slate-400 uppercase">Điểm TB</div><div class="text-lg font-black text-slate-900">${avgAll}${allTopicFbs.length ? '<span class="text-xs font-bold text-slate-400">/5</span>' : ''}</div></div>
-            </div>
-        `;
-    }
+        const allGroups = buildAdminFeedbackTopicGroups();
 
-    const listEl = document.getElementById('admin-feedbacks-list');
-    if (listEl && canTopic) {
-        const statusFilter = document.getElementById('admin-fb-status-filter')?.value || 'all';
-        const starFilterVal = document.getElementById('admin-fb-cat-filter')?.value || 'all';
-        const kw = (document.getElementById('admin-fb-search')?.value || '').trim().toLowerCase();
+        // 1. Stats Bar
+        const statsBar = document.getElementById('admin-fb-stats-bar');
+        if (statsBar) {
+            const openCnt = allTopicFbs.filter(fb => fb.status !== 'resolved').length;
+            const totalComments = allTopicFbs.reduce((s, f) => s + (Array.isArray(f.comments) ? f.comments.length : 0), 0);
+            const avgAll = allTopicFbs.length > 0
+                ? (allTopicFbs.reduce((s, f) => s + (Number(f.rating) || 5), 0) / allTopicFbs.length).toFixed(1)
+                : '—';
+            statsBar.innerHTML = `
+                <div class="p-3 rounded-2xl bg-white border border-slate-200/80 flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center shrink-0"><i class="fa-solid fa-folder-open"></i></div>
+                    <div><div class="text-[10px] font-bold text-slate-400 uppercase">Chủ đề có góp ý</div><div class="text-lg font-black text-slate-900">${allGroups.length}</div></div>
+                </div>
+                <div class="p-3 rounded-2xl bg-white border border-slate-200/80 flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0"><i class="fa-regular fa-comments"></i></div>
+                    <div><div class="text-[10px] font-bold text-slate-400 uppercase">Đánh giá · Bình luận</div><div class="text-lg font-black text-slate-900">${allTopicFbs.length}<span class="text-xs font-bold text-slate-400 ml-1">· ${totalComments} BL</span></div></div>
+                </div>
+                <div class="p-3 rounded-2xl bg-white border border-slate-200/80 flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0"><i class="fa-solid fa-hourglass-half"></i></div>
+                    <div><div class="text-[10px] font-bold text-slate-400 uppercase">Chờ xử lý</div><div class="text-lg font-black text-amber-600">${openCnt}</div></div>
+                </div>
+                <div class="p-3 rounded-2xl bg-white border border-slate-200/80 flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0"><i class="fa-solid fa-star text-amber-400"></i></div>
+                    <div><div class="text-[10px] font-bold text-slate-400 uppercase">Điểm TB</div><div class="text-lg font-black text-slate-900">${avgAll}${allTopicFbs.length ? '<span class="text-xs font-bold text-slate-400">/5</span>' : ''}</div></div>
+                </div>
+            `;
+        }
 
-        const items = state.appFeedbacks.filter(fb => {
-            if (fb.targetType !== 'topic') return false;
-            if (statusFilter === 'open' && fb.status === 'resolved') return false;
-            if (statusFilter === 'resolved' && fb.status !== 'resolved') return false;
-            if (starFilterVal !== 'all' && String(Number(fb.rating) || 5) !== starFilterVal) return false;
-            if (kw) {
-                const hay = `${fb.content || ''} ${fb.displayName || ''} ${fb.targetTitle || ''} ${(fb.tags || []).join(' ')} ${fb.wordRef?.en || ''} ${fb.wordRef?.vi || ''}`.toLowerCase();
-                if (!hay.includes(kw)) return false;
+        // 2. Left Column: Topics list
+        const topicKw = (document.getElementById('admin-fb-topic-search')?.value || '').trim().toLowerCase();
+        const filteredGroups = allGroups.filter(g => {
+            if (adminFbViewState.topicFilter === 'open' && g.openCount === 0) return false;
+            if (adminFbViewState.topicFilter === 'low' && g.lowCount === 0) return false;
+            if (topicKw) {
+                const hay = `${g.title} ${g.shareCode} ${g.ownerName}`.toLowerCase();
+                if (!hay.includes(topicKw)) return false;
             }
             return true;
         });
 
-        items.sort((a, b) => {
-            if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
-            return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
-        });
+        const topicsCountEl = document.getElementById('admin-fb-topics-count');
+        if (topicsCountEl) topicsCountEl.textContent = filteredGroups.length;
 
-        listEl.innerHTML = items.length === 0
-            ? `<div class="p-10 text-center text-sm text-slate-400">Không có góp ý chủ đề nào khớp với bộ lọc hiện tại.</div>`
-            : items.map(fb => renderFeedbackItemHtml(fb, true)).join('');
+        if (filteredGroups.length > 0 && (!adminFbViewState.selectedTopicId || !filteredGroups.some(g => g.topicId === adminFbViewState.selectedTopicId))) {
+            adminFbViewState.selectedTopicId = filteredGroups[0].topicId;
+        } else if (filteredGroups.length === 0) {
+            adminFbViewState.selectedTopicId = null;
+        }
+
+        const topicsListEl = document.getElementById('admin-fb-topics-list');
+        if (topicsListEl) {
+            topicsListEl.innerHTML = filteredGroups.length === 0
+                ? `<div class="p-8 text-center text-xs text-slate-400">${allGroups.length === 0 ? 'Chưa có chủ đề nào nhận được đánh giá.' : 'Không tìm thấy chủ đề phù hợp.'}</div>`
+                : filteredGroups.map(g => {
+                    const isAct = g.topicId === adminFbViewState.selectedTopicId;
+                    const avgStr = g.avgRating.toFixed(1);
+                    const avgBadgeCls = g.avgRating >= 4
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+                        : (g.avgRating >= 3 ? 'bg-amber-50 text-amber-700 border-amber-200/80' : 'bg-rose-50 text-rose-700 border-rose-200/80');
+                    return `
+                        <button type="button" onclick="selectAdminFbTopic('${escapeJs(g.topicId)}')"
+                            class="w-full p-3.5 text-left transition-colors flex flex-col gap-1.5 ${isAct ? 'bg-blue-50/90 border-l-4 border-brand-600' : 'hover:bg-white'}">
+                            <div class="flex items-start justify-between gap-2">
+                                <span class="text-xs sm:text-sm font-extrabold text-slate-900 line-clamp-1">${escapeHtml(g.title)}</span>
+                                ${g.openCount > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black shrink-0">${g.openCount} mới</span>` : ''}
+                            </div>
+                            <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                <span class="px-1.5 py-0.5 rounded-md border font-bold ${avgBadgeCls}"><i class="fa-solid fa-star text-amber-400 text-[9px] mr-0.5"></i>${avgStr}</span>
+                                <span class="text-slate-500 font-semibold">${g.reviews.length} đánh giá</span>
+                                ${g.commentCount > 0 ? `<span class="text-slate-400">· ${g.commentCount} BL</span>` : ''}
+                                ${g.shareCode ? `<span class="font-mono text-[10px] text-slate-400 ml-auto">${escapeHtml(g.shareCode)}</span>` : ''}
+                            </div>
+                        </button>
+                    `;
+                }).join('');
+        }
+
+        // 3. Right Column: Selected Topic Header + Filtered Reviews
+        const selectedHeaderEl = document.getElementById('admin-fb-selected-header');
+        const listEl = document.getElementById('admin-feedbacks-list');
+        const activeGroup = filteredGroups.find(g => g.topicId === adminFbViewState.selectedTopicId) || null;
+
+        if (!activeGroup) {
+            if (selectedHeaderEl) {
+                selectedHeaderEl.innerHTML = `<div class="text-xs text-slate-400 font-medium">Chưa có chủ đề nào được chọn.</div>`;
+            }
+            if (listEl) {
+                listEl.innerHTML = `
+                    <div class="py-12 text-center text-slate-400">
+                        <i class="fa-regular fa-star text-3xl mb-2 opacity-40"></i>
+                        <p class="text-sm font-semibold">Chưa có đánh giá chủ đề nào hiển thị.</p>
+                    </div>
+                `;
+            }
+        } else {
+            if (selectedHeaderEl) {
+                selectedHeaderEl.innerHTML = `
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h4 class="text-sm sm:text-base font-extrabold text-slate-900 truncate">${escapeHtml(activeGroup.title)}</h4>
+                            <span class="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200/80 text-amber-700 text-[11px] font-extrabold">
+                                <i class="fa-solid fa-star text-amber-400 mr-0.5"></i>${activeGroup.avgRating.toFixed(1)}/5
+                            </span>
+                        </div>
+                        <div class="text-[11px] text-slate-500 mt-0.5">
+                            ${activeGroup.ownerName ? `Tác giả: <b>${escapeHtml(activeGroup.ownerName)}</b> · ` : ''}${activeGroup.reviews.length} đánh giá · ${activeGroup.commentCount} bình luận
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                        ${activeGroup.openCount > 0 ? `
+                            <button type="button" onclick="markAllTopicFeedbacksResolved('${escapeJs(activeGroup.topicId)}')"
+                                class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-xs font-bold transition-colors">
+                                <i class="fa-solid fa-check-double mr-1"></i>Xử lý hết (${activeGroup.openCount})
+                            </button>
+                        ` : ''}
+                        ${activeGroup.exists ? `
+                            <button type="button" onclick="openTopicDetail('${escapeJs(activeGroup.topicId)}')"
+                                class="px-3 py-1.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200/80 text-xs font-bold transition-colors">
+                                Mở chủ đề <i class="fa-solid fa-arrow-up-right-from-square text-[10px] ml-1"></i>
+                            </button>
+                        ` : ''}
+                    </div>
+                `;
+            }
+
+            if (listEl) {
+                const statusFilter = document.getElementById('admin-fb-status-filter')?.value || 'all';
+                const starFilterVal = document.getElementById('admin-fb-cat-filter')?.value || 'all';
+                const kw = (document.getElementById('admin-fb-search')?.value || '').trim().toLowerCase();
+
+                const items = activeGroup.reviews.filter(fb => {
+                    if (statusFilter === 'open' && fb.status === 'resolved') return false;
+                    if (statusFilter === 'resolved' && fb.status !== 'resolved') return false;
+                    if (starFilterVal !== 'all' && String(Number(fb.rating) || 5) !== starFilterVal) return false;
+                    if (kw) {
+                        const cmtsTxt = (fb.comments || []).map(c => `${c.text || ''} ${c.displayName || ''}`).join(' ');
+                        const hay = `${fb.content || ''} ${fb.displayName || ''} ${(fb.tags || []).join(' ')} ${fb.wordRef?.en || ''} ${fb.wordRef?.vi || ''} ${cmtsTxt}`.toLowerCase();
+                        if (!hay.includes(kw)) return false;
+                    }
+                    return true;
+                });
+
+                items.sort((a, b) => {
+                    if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+                    return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+                });
+
+                listEl.innerHTML = items.length === 0
+                    ? `<div class="p-10 text-center text-sm text-slate-400">Không có đánh giá nào trong chủ đề này khớp với bộ lọc hiện tại.</div>`
+                    : items.map(fb => renderFeedbackItemHtml(fb, false)).join('');
+            }
+        }
     }
 
     if (canRule && state.currentAdminFbSubtab === 'rulechat') renderAdminRuleChatPanel(false);
@@ -6329,8 +8812,10 @@ export function renderAdminAutoReplyEditor(reloadDraft = false) {
     if (titleEl && document.activeElement !== titleEl) titleEl.value = autoReplyDraft.botTitle || '';
     if (statusEl && document.activeElement !== statusEl) statusEl.value = autoReplyDraft.botStatus || '';
     if (greetEl && document.activeElement !== greetEl) greetEl.value = autoReplyDraft.greetingText || '';
+    const otherRouteEl = document.getElementById('ar-other-route-to');
     if (onMsgEl) onMsgEl.checked = autoReplyDraft.autoReplyOnMessage !== false;
     if (coolEl) coolEl.value = autoReplyDraft.autoReplyCooldown || 'day';
+    if (otherRouteEl) otherRouteEl.value = VALID_ROUTE_KEYS.includes(autoReplyDraft.otherRouteTo) ? autoReplyDraft.otherRouteTo : 'both';
     if (replyEl && document.activeElement !== replyEl) replyEl.value = autoReplyDraft.autoReplyText || '';
 
     renderAutoReplyImagePreviewBox('ar-greeting-img-preview', autoReplyDraft.greetingImageUrl || '', 'greeting');
@@ -6361,24 +8846,30 @@ export function renderAdminAutoReplyEditor(reloadDraft = false) {
         flowsEl.innerHTML = flows.length === 0
             ? '<div class="p-8 text-center text-xs text-slate-400 border-2 border-dashed border-slate-200 rounded-2xl">Chưa có gợi ý câu hỏi nào. Bấm <b>"+ Thêm gợi ý câu hỏi"</b> để soạn câu giao tiếp tự động cho CSKH.</div>'
             : flows.map((fl, idx) => {
-                const presetType = fl.category === 'abuse' ? 'abuse' : (fl.category === 'bug' ? 'rule_bug' : (fl.category === 'question' ? 'question' : 'general'));
+                const presetType = fl.category === 'account' ? 'account' : (fl.category === 'abuse' ? 'abuse' : (fl.category === 'bug' ? 'rule_bug' : (fl.category === 'question' ? 'question' : 'general')));
+                const routeKey = normalizeFlowRouteTo(fl);
+                const routeMeta = RC_ROUTE_META[routeKey] || RC_ROUTE_META.content;
                 const hasImg = Boolean(fl.autoBotImageUrl && fl.autoBotImageUrl.startsWith('data:image/'));
                 const bubbleCount = Math.max(1, splitAutoReplyScriptParts(fl.autoBotReply || '').length);
                 return `
                     <div class="p-4 rounded-2xl bg-slate-50/85 border border-slate-200/85 space-y-3">
                         <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div class="flex items-center gap-2">
+                            <div class="flex flex-wrap items-center gap-2">
                                 <span class="w-6 h-6 rounded-lg bg-[#0084ff] text-white text-[11px] font-extrabold flex items-center justify-center">${idx + 1}</span>
                                 <label class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
                                     <input type="checkbox" ${fl.enabled !== false ? 'checked' : ''} onchange="updateAutoReplyFlowField(${idx}, 'enabled', this.checked)" class="accent-[#0084ff]">
                                     <span>Hiển thị</span>
                                 </label>
+                                <span class="px-2 py-0.5 rounded-full border text-[10px] font-extrabold inline-flex items-center gap-1 ${routeMeta.cls}">
+                                    <i class="fa-solid ${routeMeta.icon} text-[9px]"></i> ${routeMeta.label}
+                                </span>
                                 <span class="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-bold text-slate-500">${bubbleCount} tin nhắn</span>
                             </div>
                             <div class="flex flex-wrap items-center gap-1">
-                                <select onchange="updateAutoReplyFlowPreset(${idx}, this.value)" class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 outline-none">
-                                    <option value="rule_bug" ${presetType === 'rule_bug' ? 'selected' : ''}>Phát hiện lỗi (tự gắn bài Quy tắc)</option>
-                                    <option value="abuse" ${presetType === 'abuse' ? 'selected' : ''}>Báo vi phạm (tới Kiểm duyệt)</option>
+                                <select onchange="updateAutoReplyFlowPreset(${idx}, this.value)" class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700 outline-none" title="Kiểu gợi ý & tự động đính kèm">
+                                    <option value="rule_bug" ${presetType === 'rule_bug' ? 'selected' : ''}>Phát hiện lỗi (gắn Quy tắc)</option>
+                                    <option value="abuse" ${presetType === 'abuse' ? 'selected' : ''}>Báo vi phạm (gắn Chủ đề)</option>
+                                    <option value="account" ${presetType === 'account' ? 'selected' : ''}>Hỗ trợ Tài khoản / Đăng nhập</option>
                                     <option value="question" ${presetType === 'question' ? 'selected' : ''}>Thắc mắc / Hướng dẫn</option>
                                     <option value="general" ${presetType === 'general' ? 'selected' : ''}>Góp ý / Chung</option>
                                 </select>
@@ -6388,6 +8879,27 @@ export function renderAdminAutoReplyEditor(reloadDraft = false) {
                                 <button type="button" onclick="moveAutoReplyFlow(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} class="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-35 text-slate-600 text-[10px]"><i class="fa-solid fa-arrow-up"></i></button>
                                 <button type="button" onclick="moveAutoReplyFlow(${idx}, 1)" ${idx === flows.length - 1 ? 'disabled' : ''} class="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 disabled:opacity-35 text-slate-600 text-[10px]"><i class="fa-solid fa-arrow-down"></i></button>
                                 <button type="button" onclick="removeAutoReplyFlow(${idx})" class="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[10px]"><i class="fa-solid fa-trash-can"></i></button>
+                            </div>
+                        </div>
+
+                        <div class="p-2.5 rounded-xl bg-white border border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-[11px] font-bold text-slate-600 flex items-center gap-1.5">
+                                <i class="fa-solid fa-user-shield text-[#0084ff]"></i>
+                                <span>Phân quyền hiển thị trong Hộp thư Hỗ trợ:</span>
+                            </span>
+                            <div class="flex flex-wrap items-center gap-1">
+                                ${[
+                                    ['content', 'Nội dung', 'fa-book-open', 'bg-emerald-600 text-white border-emerald-600', 'hover:bg-emerald-50 text-emerald-700 border-emerald-200'],
+                                    ['moderation', 'Kiểm duyệt', 'fa-gavel', 'bg-amber-600 text-white border-amber-600', 'hover:bg-amber-50 text-amber-700 border-amber-200'],
+                                    ['accounts', 'QL tài khoản', 'fa-user-gear', 'bg-sky-600 text-white border-sky-600', 'hover:bg-sky-50 text-sky-700 border-sky-200'],
+                                    ['both', 'ND & KD', 'fa-users', 'bg-[#0084ff] text-white border-[#0084ff]', 'hover:bg-blue-50 text-[#0084ff] border-blue-200'],
+                                    ['all', 'Cả 3 nhóm', 'fa-layer-group', 'bg-indigo-600 text-white border-indigo-600', 'hover:bg-indigo-50 text-indigo-700 border-indigo-200']
+                                ].map(([rk, rlbl, rico, actCls, inactCls]) => `
+                                    <button type="button" onclick="updateAutoReplyFlowRoute(${idx}, '${rk}')"
+                                        class="px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all inline-flex items-center gap-1 ${routeKey === rk ? actCls : 'bg-white ' + inactCls}">
+                                        <i class="fa-solid ${rico} text-[9.5px]"></i> ${rlbl}
+                                    </button>
+                                `).join('')}
                             </div>
                         </div>
 
@@ -6458,6 +8970,7 @@ window.onAutoReplyFieldChange = function() {
     autoReplyDraft.greetingText = document.getElementById('ar-greeting-text')?.value || '';
     autoReplyDraft.autoReplyOnMessage = Boolean(document.getElementById('ar-autoreply-onmsg-toggle')?.checked);
     autoReplyDraft.autoReplyCooldown = document.getElementById('ar-autoreply-cooldown')?.value || 'day';
+    autoReplyDraft.otherRouteTo = document.getElementById('ar-other-route-to')?.value || 'both';
     autoReplyDraft.autoReplyText = document.getElementById('ar-reply-text')?.value || '';
 };
 
@@ -6614,13 +9127,22 @@ window.updateAutoReplyFlowField = function(idx, field, val) {
     if (autoReplyDraft?.flows?.[idx]) autoReplyDraft.flows[idx][field] = val;
 };
 
+window.updateAutoReplyFlowRoute = function(idx, routeTo) {
+    const fl = autoReplyDraft?.flows?.[idx];
+    if (!fl) return;
+    fl.routeTo = VALID_ROUTE_KEYS.includes(routeTo) ? routeTo : 'content';
+    renderAdminAutoReplyEditor(false);
+};
+
 window.updateAutoReplyFlowPreset = function(idx, presetType) {
     const fl = autoReplyDraft?.flows?.[idx];
     if (!fl) return;
     if (presetType === 'rule_bug') { fl.category = 'bug'; fl.routeTo = 'content'; fl.attachMode = 'rule'; }
     else if (presetType === 'abuse') { fl.category = 'abuse'; fl.routeTo = 'moderation'; fl.attachMode = 'topic'; }
+    else if (presetType === 'account') { fl.category = 'account'; fl.routeTo = 'accounts'; fl.attachMode = 'none'; }
     else if (presetType === 'question') { fl.category = 'question'; fl.routeTo = 'content'; fl.attachMode = 'rule'; }
     else { fl.category = 'suggestion'; fl.routeTo = 'content'; fl.attachMode = 'none'; }
+    renderAdminAutoReplyEditor(false);
 };
 
 window.moveAutoReplyFlow = function(idx, dir) {
@@ -6714,6 +9236,7 @@ window.saveAutoReplyConfigFromEditor = async function() {
         .map(f => ({
             ...f,
             title: String(f.title || '').trim(),
+            routeTo: normalizeFlowRouteTo(f),
             keywords: String(f.keywords || '').trim(),
             autoUserText: String(f.autoUserText || f.title || '').trim(),
             autoBotReply: String(f.autoBotReply || '').trim(),
@@ -6730,6 +9253,7 @@ window.saveAutoReplyConfigFromEditor = async function() {
         greetingImageUrl: autoReplyDraft.greetingImageUrl || '',
         autoReplyOnMessage: autoReplyDraft.autoReplyOnMessage !== false,
         autoReplyCooldown: autoReplyDraft.autoReplyCooldown || 'day',
+        otherRouteTo: VALID_ROUTE_KEYS.includes(autoReplyDraft.otherRouteTo) ? autoReplyDraft.otherRouteTo : 'both',
         autoReplyText: (autoReplyDraft.autoReplyText || '').trim(),
         autoReplyImageUrl: autoReplyDraft.autoReplyImageUrl || '',
         flows: cleanFlows,
@@ -6758,6 +9282,11 @@ window.resetAutoReplyConfigToDefault = function() {
 };
 
 // ---- HỘP THƯ 2 CỘT CHO ADMIN / NỘI DUNG / KIỂM DUYỆT ----
+window.setAdminRuleChatFlowFilter = function(flowFilterKey) {
+    ruleChatState.adminFlowFilter = flowFilterKey || 'all';
+    renderAdminRuleChatPanel(false);
+};
+
 window.setAdminRuleChatFilter = function(filterKey) {
     ruleChatState.adminFilter = filterKey || 'all';
     document.querySelectorAll('#admin-rc-filter-pills .arc-filter-pill').forEach(btn => {
@@ -6805,14 +9334,133 @@ window.renderAdminRuleChatPanel = function(scrollToBottom = false) {
 
     const keyword = (document.getElementById('admin-rc-search')?.value || '').trim().toLowerCase();
     const allThreads = getRuleChatThreads(true);
+    const catFlows = getInboxCategoryFlows(cfg);
+    const canSeeOther = canStaffViewOtherCategory(cfg);
+    const isSuper = isAdminUser();
+    const canCskh = hasPerm('cskh');
+    const showGroupBadges = isSuper;
+
+    // Cập nhật nhãn quyền đang xem Hộp thư (Chỉ Admin và CSKH)
+    const roleScopeEl = document.getElementById('admin-rc-role-scope-label');
+    if (roleScopeEl) {
+        if (isSuper) {
+            roleScopeEl.textContent = 'Admin (Toàn quyền)';
+            roleScopeEl.className = 'px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-[10.5px] font-bold';
+        } else {
+            roleScopeEl.textContent = 'CSKH';
+            roleScopeEl.className = 'px-2 py-0.5 rounded-md bg-violet-50 text-violet-700 border border-violet-200/80 text-[10.5px] font-bold';
+        }
+    }
+
+    const abuseFilterBtn = document.querySelector('#admin-rc-filter-pills [data-arcf="abuse"]');
+    if (abuseFilterBtn) {
+        const allowAbuseFilter = isSuper || canCskh;
+        abuseFilterBtn.classList.toggle('hidden', !allowAbuseFilter);
+        if (!allowAbuseFilter && ruleChatState.adminFilter === 'abuse') {
+            ruleChatState.adminFilter = 'all';
+        }
+    }
+
+    // Đảm bảo bộ lọc danh mục hiện tại vẫn hợp lệ theo quyền của tài khoản
+    const validCatKeys = new Set(['all', ...catFlows.map(f => `flow:${f.id}`)]);
+    if (canSeeOther) validCatKeys.add('other');
+    if (!validCatKeys.has(ruleChatState.adminFlowFilter)) {
+        ruleChatState.adminFlowFilter = 'all';
+    }
+
+    // Render thanh cột lọc động theo từng Gợi ý câu hỏi (đã lọc theo quyền) + Nội dung khác
+    const manageFlowsBtn = document.getElementById('admin-rc-manage-flows-btn');
+    if (manageFlowsBtn) manageFlowsBtn.classList.toggle('hidden', !canEditAutoReplyConfig());
+
+    const catBar = document.getElementById('admin-rc-category-bar');
+    const activeCatLbl = document.getElementById('admin-rc-cat-active-label');
+    const catItems = [
+        {
+            key: 'all',
+            title: 'Tất cả hộp thư',
+            icon: 'fa-inbox',
+            iconCls: 'bg-blue-50 text-[#0084ff]',
+            routeTag: '',
+            count: allThreads.length,
+            unread: allThreads.reduce((s, t) => s + t.unreadForStaff, 0)
+        },
+        ...catFlows.map(fl => {
+            const vm = getFlowVisualMeta(fl);
+            const rk = normalizeFlowRouteTo(fl);
+            const rm = RC_ROUTE_META[rk] || RC_ROUTE_META.content;
+            const matched = allThreads.filter(t => t.matchedFlowIds && t.matchedFlowIds.has(fl.id));
+            return {
+                key: `flow:${fl.id}`,
+                title: fl.title,
+                icon: vm.icon,
+                iconCls: vm.bg,
+                routeTag: showGroupBadges ? rm.short : '',
+                count: matched.length,
+                unread: matched.reduce((s, t) => s + t.unreadForStaff, 0)
+            };
+        })
+    ];
+
+    if (canSeeOther) {
+        const others = allThreads.filter(t => t.isOtherCategory);
+        const otherRm = RC_ROUTE_META[cfg.otherRouteTo || 'both'] || RC_ROUTE_META.both;
+        catItems.push({
+            key: 'other',
+            title: 'Nội dung khác',
+            icon: 'fa-comment-dots',
+            iconCls: 'bg-slate-100 text-slate-600 border border-slate-200/80',
+            routeTag: showGroupBadges ? otherRm.short : '',
+            count: others.length,
+            unread: others.reduce((s, t) => s + t.unreadForStaff, 0)
+        });
+    }
+
+    const curCatObj = catItems.find(c => c.key === ruleChatState.adminFlowFilter) || catItems[0];
+    if (activeCatLbl) {
+        activeCatLbl.textContent = `Đang xem: ${curCatObj.title} (${curCatObj.count})`;
+    }
+    if (catBar) {
+        catBar.innerHTML = catItems.map(c => {
+            const isAct = c.key === ruleChatState.adminFlowFilter;
+            return `
+                <button type="button" onclick="setAdminRuleChatFlowFilter('${escapeJs(c.key)}')"
+                    class="arc-cat-col ${isAct ? 'is-active' : ''}" title="${escapeHtml(c.title)}${c.routeTag ? ' · ' + c.routeTag : ''}">
+                    <span class="arc-cat-ico ${isAct ? 'bg-white/20 text-white' : c.iconCls}">
+                        <i class="fa-solid ${c.icon}"></i>
+                    </span>
+                    <span class="min-w-0 flex-1 text-left">
+                        <span class="block text-xs font-extrabold truncate max-w-[165px]">${escapeHtml(c.title)}</span>
+                        <span class="flex items-center gap-1.5 text-[10px] font-semibold ${isAct ? 'text-blue-100' : 'text-slate-400'}">
+                            <span>${c.count} hội thoại</span>
+                            ${c.routeTag ? `<span class="px-1.5 py-0.2 rounded ${isAct ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'} text-[9px] font-bold">${escapeHtml(c.routeTag)}</span>` : ''}
+                        </span>
+                    </span>
+                    ${c.unread > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-black shrink-0 ${isAct ? 'bg-white text-[#0084ff]' : 'bg-rose-500 text-white'}">${c.unread}</span>` : ''}
+                </button>
+            `;
+        }).join('');
+    }
+
     const filteredThreads = allThreads.filter(th => {
+        // 1. Lọc theo cột Gợi ý câu hỏi / Nội dung khác
+        if (ruleChatState.adminFlowFilter === 'other') {
+            if (!th.isOtherCategory) return false;
+        } else if (ruleChatState.adminFlowFilter && ruleChatState.adminFlowFilter.startsWith('flow:')) {
+            const targetFid = ruleChatState.adminFlowFilter.slice(5);
+            if (!th.matchedFlowIds || !th.matchedFlowIds.has(targetFid)) return false;
+        }
+
+        // 2. Lọc theo trạng thái (Tất cả / Chưa đọc / Vi phạm / Chưa xong / Đã xong)
         if (ruleChatState.adminFilter === 'unread' && th.unreadForStaff === 0) return false;
         if (ruleChatState.adminFilter === 'abuse' && !th.hasAbuseReport) return false;
         if (ruleChatState.adminFilter === 'open' && th.status === 'resolved') return false;
         if (ruleChatState.adminFilter === 'resolved' && th.status !== 'resolved') return false;
+
+        // 3. Lọc theo từ khóa tìm kiếm
         if (!keyword) return true;
         return th.displayName.toLowerCase().includes(keyword) ||
             th.username.toLowerCase().includes(keyword) ||
+            (th.primaryFlowTitle || '').toLowerCase().includes(keyword) ||
             th.messages.some(m =>
                 (m.text || '').toLowerCase().includes(keyword) ||
                 (m.ruleTitle || '').toLowerCase().includes(keyword) ||
@@ -6820,17 +9468,23 @@ window.renderAdminRuleChatPanel = function(scrollToBottom = false) {
             );
     });
 
-    if (allThreads.length > 0 && (!ruleChatState.adminActiveThreadId || !allThreads.some(t => t.threadUserId === ruleChatState.adminActiveThreadId))) {
-        ruleChatState.adminActiveThreadId = allThreads[0].threadUserId;
+    if (filteredThreads.length > 0 && (!ruleChatState.adminActiveThreadId || !filteredThreads.some(t => t.threadUserId === ruleChatState.adminActiveThreadId))) {
+        ruleChatState.adminActiveThreadId = filteredThreads[0].threadUserId;
+    } else if (filteredThreads.length === 0) {
+        ruleChatState.adminActiveThreadId = null;
     }
 
     threadsListEl.innerHTML = filteredThreads.length === 0
-        ? `<div class="p-8 text-center text-xs text-slate-400">${allThreads.length === 0 ? 'Chưa có tin nhắn góp ý nào từ học viên.' : 'Không tìm thấy cuộc trò chuyện phù hợp.'}</div>`
+        ? `<div class="p-8 text-center text-xs text-slate-400">${allThreads.length === 0 ? 'Chưa có tin nhắn góp ý nào từ học viên.' : `Chưa có cuộc trò chuyện nào trong mục "${escapeHtml(curCatObj.title)}".`}</div>`
         : filteredThreads.map(th => {
             const isAct = th.threadUserId === ruleChatState.adminActiveThreadId;
             const last = th.lastMsg;
-            const preview = last ? ((last.isStaff ? (last.isAutoBot ? '🤖 ' : 'Bạn: ') : '') + (last.sticker ? `${last.sticker.emoji} ${last.sticker.label}` : (last.text || (last.imageUrl ? '📷 Hình ảnh' : '')))) : '';
+            const preview = last ? ((last.isStaff ? (last.isAutoBot ? '🤖 ' : 'Bạn: ') : '') + (last.recalled ? 'Tin nhắn đã thu hồi' : (last.sticker ? `${last.sticker.emoji} ${last.sticker.label}` : (last.text || (last.imageUrl ? '📷 Hình ảnh' : ''))))) : '';
             const stMeta = RC_TICKET_STATUS_META[th.status] || RC_TICKET_STATUS_META.open;
+            const flowTagLabel = th.primaryFlowTitle ? th.primaryFlowTitle : 'Nội dung khác';
+            const flowTagCls = th.primaryFlowTitle
+                ? 'bg-blue-50 text-[#0084ff] border-blue-200/80'
+                : 'bg-slate-100 text-slate-600 border-slate-200/80';
             return `
                 <button type="button" onclick="selectAdminRuleChatThread('${escapeJs(th.threadUserId)}')"
                     class="w-full p-3.5 text-left flex items-center gap-3 transition-colors ${isAct ? 'bg-blue-50/90 border-l-4 border-[#0084ff]' : 'hover:bg-white'}">
@@ -6850,9 +9504,9 @@ window.renderAdminRuleChatPanel = function(scrollToBottom = false) {
                             <span class="text-xs ${th.unreadForStaff > 0 ? 'font-bold text-slate-800' : 'text-slate-500'} truncate">${escapeHtml(preview)}</span>
                             ${th.unreadForStaff > 0 ? `<span class="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black shrink-0">${th.unreadForStaff}</span>` : ''}
                         </div>
-                        <div class="flex items-center gap-1.5 mt-1">
+                        <div class="flex flex-wrap items-center gap-1 mt-1.5">
+                            <span class="px-1.5 py-0.5 rounded-md border text-[9px] font-bold truncate max-w-[155px] ${flowTagCls}" title="${escapeHtml(flowTagLabel)}">${escapeHtml(flowTagLabel)}</span>
                             <span class="px-1.5 py-0.5 rounded-md border text-[9px] font-bold ${stMeta.cls}">${stMeta.label}</span>
-                            ${th.hasAbuseReport ? '<span class="px-1.5 py-0.5 rounded-md bg-red-50 text-red-700 border border-red-200/80 text-[9px] font-bold"><i class="fa-solid fa-flag mr-0.5"></i>Vi phạm</span>' : ''}
                             ${th.staffNote ? '<span class="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-bold"><i class="fa-solid fa-note-sticky mr-0.5"></i>Ghi chú</span>' : ''}
                             ${th.rating > 0 ? `<span class="text-[9px] font-bold text-amber-600"><i class="fa-solid fa-star text-amber-400"></i> ${th.rating}</span>` : ''}
                         </div>
@@ -6861,7 +9515,7 @@ window.renderAdminRuleChatPanel = function(scrollToBottom = false) {
             `;
         }).join('');
 
-    const activeThread = allThreads.find(t => t.threadUserId === ruleChatState.adminActiveThreadId);
+    const activeThread = filteredThreads.find(t => t.threadUserId === ruleChatState.adminActiveThreadId);
     if (!activeThread) {
         headerEl.innerHTML = '<div class="text-xs text-slate-400 font-medium">Chưa có cuộc trò chuyện nào được chọn.</div>';
         msgsEl.innerHTML = `
@@ -6899,6 +9553,7 @@ window.renderAdminRuleChatPanel = function(scrollToBottom = false) {
                     <button type="button" onclick="openAuthorProfile('${escapeJs(activeThread.threadUserId)}', '${escapeJs(activeThread.displayName)}')" class="text-sm font-extrabold text-slate-900 hover:text-[#0084ff] hover:underline truncate">
                         ${escapeHtml(activeThread.displayName)}
                     </button>
+                    <span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${activeThread.primaryFlowTitle ? 'bg-blue-50 text-[#0084ff] border-blue-200/80' : 'bg-slate-100 text-slate-600 border-slate-200'}">${escapeHtml(activeThread.primaryFlowTitle || 'Nội dung khác')}</span>
                     <span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${stMeta.cls}">${stMeta.label}</span>
                     ${activeThread.rating > 0 ? `<span class="text-[11px] font-bold text-amber-600"><i class="fa-solid fa-star text-amber-400 mr-0.5"></i>${activeThread.rating}/5</span>` : ''}
                 </div>
@@ -6984,7 +9639,7 @@ window.handleAdminRuleChatSend = async function(e) {
         threadUsername: thUser?.username || prevMsg?.threadUsername || '',
         senderId: state.currentUser.id,
         senderName: state.currentUser.displayName || state.currentUser.username,
-        senderRole: isAdminUser() ? 'admin' : (hasPerm('content') ? 'content' : 'moderation'),
+        senderRole: isAdminUser() ? 'admin' : 'cskh',
         isStaff: true,
         isAutoBot: false,
         routeTo: 'all',
@@ -7027,11 +9682,11 @@ export async function deleteReviewHistoryDoc(entryId) {
 }
 
 export function matchLeaderboardFilter(entry, filter) {
-    if (!entry) return false;
+    if (!entry || !filter?.topicId) return false;
     const rec = getNormalizedHistoryRecord(entry);
+    if (rec.topicId !== filter.topicId) return false;
     if (rec.modeKey === 'flashcard' || rec.modeKey === 'other') return false;
     if (rec.isFullRun === false) return false;
-    if (filter.scope === 'topic' && filter.topicId && rec.topicId !== filter.topicId) return false;
     if (filter.modeFilter && filter.modeFilter !== 'all' && rec.modeKey !== filter.modeFilter) return false;
     if (!matchesPeriodFilter(rec.completedAt, filter.period || 'all')) return false;
     return rec.total > 0;
@@ -7040,25 +9695,24 @@ export function matchLeaderboardFilter(entry, filter) {
 export function renderAdminDeleteRankBtn(userId, displayName, ctx, isPodium = false) {
     if (!isAdminUser()) return '';
     const posCls = isPodium ? 'absolute top-2 right-2 z-10' : 'shrink-0';
-    return `<button type="button" onclick="event.stopPropagation(); confirmDeleteLeaderboardUser('${escapeJs(userId)}', '${escapeJs(displayName)}', '${escapeJs(ctx.scope || 'global')}', '${escapeJs(ctx.topicId || '')}', '${escapeJs(ctx.modeFilter || 'all')}', '${escapeJs(ctx.period || 'all')}')" class="lb-admin-del-btn ${posCls}" title="Admin: Xóa người này khỏi Top BXH"><i class="fa-solid fa-trash-can"></i></button>`;
+    return `<button type="button" onclick="event.stopPropagation(); confirmDeleteLeaderboardUser('${escapeJs(userId)}', '${escapeJs(displayName)}', 'topic', '${escapeJs(ctx.topicId || '')}', '${escapeJs(ctx.modeFilter || 'all')}', '${escapeJs(ctx.period || 'all')}')" class="lb-admin-del-btn ${posCls}" title="Admin: Xóa người này khỏi Top BXH"><i class="fa-solid fa-trash-can"></i></button>`;
 }
 
-window.confirmDeleteLeaderboardUser = function(userId, displayName, scope = 'global', topicId = '', modeFilter = 'all', period = 'all') {
+window.confirmDeleteLeaderboardUser = function(userId, displayName, scope = 'topic', topicId = '', modeFilter = 'all', period = 'all') {
     if (!isAdminUser()) {
         showToast('Chỉ tài khoản Admin mới có quyền xóa Top BXH!', 'error');
         return;
     }
-    const filter = { scope, topicId, modeFilter, period };
+    const filter = { scope: 'topic', topicId, modeFilter, period };
     const matched = state.appReviewHistory.filter(h => h.userId === userId && matchLeaderboardFilter(h, filter));
     if (matched.length === 0) {
         showToast('Không tìm thấy dữ liệu xếp hạng cần xóa!', 'info');
         return;
     }
 
-    const scopeText = scope === 'topic' ? 'chủ đề này' : 'toàn hệ thống';
     openConfirmModal(
         'Xóa khỏi Top BXH?',
-        `Bạn có chắc muốn xóa "${displayName}" khỏi BXH ${scopeText}? Hệ thống sẽ xóa ${matched.length} lượt ôn tập tương ứng của tài khoản này.`,
+        `Bạn có chắc muốn xóa "${displayName}" khỏi BXH chủ đề này? Hệ thống sẽ xóa ${matched.length} lượt ôn tập tương ứng của tài khoản này.`,
         async () => {
             await Promise.all(matched.map(item => deleteReviewHistoryDoc(item.id)));
             refreshVisibleLeaderboards();
@@ -7074,7 +9728,7 @@ window.confirmClearCurrentLeaderboard = function() {
         return;
     }
     const filter = {
-        scope: (state.lbModalState.scope === 'topic' && state.lbModalState.topicId) ? 'topic' : 'global',
+        scope: 'topic',
         topicId: state.lbModalState.topicId || '',
         modeFilter: state.lbModalState.modeFilter || 'all',
         period: state.lbModalState.period || 'all'
@@ -7085,10 +9739,9 @@ window.confirmClearCurrentLeaderboard = function() {
         return;
     }
 
-    const scopeText = filter.scope === 'topic' ? 'chủ đề đang xem' : 'toàn hệ thống';
     openConfirmModal(
-        'Xóa sạch Top BXH này?',
-        `Thao tác này sẽ xóa toàn bộ ${matched.length} bản ghi xếp hạng trong ${scopeText} theo bộ lọc hiện tại. Tiếp tục?`,
+        'Xóa sạch Top BXH chủ đề này?',
+        `Thao tác này sẽ xóa toàn bộ ${matched.length} bản ghi xếp hạng trong chủ đề đang xem theo bộ lọc hiện tại. Tiếp tục?`,
         async () => {
             await Promise.all(matched.map(item => deleteReviewHistoryDoc(item.id)));
             refreshVisibleLeaderboards();
@@ -7103,19 +9756,54 @@ window.confirmClearCurrentLeaderboard = function() {
 window.refreshCurrentView = refreshCurrentView;
 window.renderAvatarElement = renderAvatarElement;
 window.duckChillMusic = duckChillMusic;
+window.setChillMusicMicMute = setChillMusicMicMute;
 window.inferReviewModeKey = inferReviewModeKey;
 window.refreshVisibleLeaderboards = refreshVisibleLeaderboards;
 window.renderInlineTopicLeaderboard = renderInlineTopicLeaderboard;
 window.updateAdminFeedbackBadge = updateAdminFeedbackBadge;
 window.updateRuleChatWidgetVisibility = updateRuleChatWidgetVisibility;
 window.syncRuleChatActiveRule = syncRuleChatActiveRule;
+window.updateNavbarStreakUI = updateNavbarStreakUI;
+window.renderProfileStreakHeatmap = renderProfileStreakHeatmap;
 
 // Start App (an toàn cho cả trường hợp DOM đã tải xong trước khi ES module chạy)
+export function bindRulesContextHooks() {
+    if (typeof window.setRulesDisplayMode === 'function' && !window.setRulesDisplayMode.__rcWrapped) {
+        const origSetMode = window.setRulesDisplayMode;
+        const wrapped = function(mode) {
+            const res = origSetMode.apply(this, arguments);
+            syncRuleChatContextFromView();
+            if (ruleChatState.isOpen) {
+                populateRuleChatSelectOptions();
+                updateRuleChatContextSummary();
+            }
+            return res;
+        };
+        wrapped.__rcWrapped = true;
+        window.setRulesDisplayMode = wrapped;
+    }
+    if (typeof window.quickSearchRule === 'function' && !window.quickSearchRule.__rcWrapped) {
+        const origSearch = window.quickSearchRule;
+        const wrappedSearch = function(kw) {
+            const res = origSearch.apply(this, arguments);
+            syncRuleChatContextFromView();
+            if (ruleChatState.isOpen) {
+                populateRuleChatSelectOptions();
+                updateRuleChatContextSummary();
+            }
+            return res;
+        };
+        wrappedSearch.__rcWrapped = true;
+        window.quickSearchRule = wrappedSearch;
+    }
+}
+
 export function bootVocaFlowApp() {
     initTheme();
     loadMusicPrefs();
     loadSfxPrefs();
     autoStartChillMusicIfEnabled();
+    setTimeout(bindRulesContextHooks, 150);
     initApp();
 }
 if (document.readyState === 'loading') {

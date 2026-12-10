@@ -194,6 +194,14 @@
 
                     <!-- User Profile & Logout -->
                     <div class="flex items-center gap-2 sm:gap-3">
+                        <!-- Daily Streak 🔥 Badge -->
+                        <button type="button" id="nav-streak-pill" onclick="navigateTo('profile')"
+                            class="hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 border border-slate-200/80 text-slate-600 text-xs font-extrabold transition-all"
+                            title="Chuỗi ngày học liên tiếp — bấm xem Bản đồ học tập">
+                            <i class="fa-solid fa-fire text-orange-500"></i>
+                            <span id="nav-streak-count">0</span>
+                        </button>
+
                         <!-- Auto-save Status Indicator -->
                         <div id="save-status-badge" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-[11px] font-semibold transition-all" title="Trạng thái đồng bộ dữ liệu">
                             <i class="fa-solid fa-circle-check text-emerald-600"></i>
@@ -250,6 +258,9 @@
                     </button>
                 </div>
 
+                <!-- Sổ tay Từ hay sai tự động -->
+                <div id="wrong-words-notebook-section" class="hidden"></div>
+
                 <!-- Search Bar -->
                 <div class="relative max-w-md mb-6">
                     <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
@@ -269,9 +280,6 @@
                         <p class="text-sm text-slate-500 mt-0.5">Khám phá các bộ từ vựng được chia sẻ công khai hoặc mở bằng mã chia sẻ.</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
-                        <button type="button" onclick="openLeaderboardModal('global')" class="px-4 py-2.5 rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/90 text-xs sm:text-sm font-bold shadow-xs transition-all flex items-center gap-2 whitespace-nowrap">
-                            <i class="fa-solid fa-ranking-star text-amber-500"></i> Bảng xếp hạng
-                        </button>
                         <!-- Share Code Lookup -->
                         <form onsubmit="handleOpenByShareCode(event)" class="flex items-center gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm flex-1 lg:flex-initial">
                         <div class="relative flex-1 lg:w-52">
@@ -327,6 +335,12 @@
                             </button>
                             <button onclick="startFillWordMode(currentTopicId)" class="px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-all flex items-center gap-2">
                                 <i class="fa-solid fa-pen-to-square"></i> Điền từ
+                            </button>
+                            <button onclick="startDictationMode(currentTopicId)" class="px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-all flex items-center gap-2">
+                                <i class="fa-solid fa-headphones"></i> Nghe chép
+                            </button>
+                            <button onclick="startPronunciationMode(currentTopicId)" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-all flex items-center gap-2">
+                                <i class="fa-solid fa-microphone"></i> Luyện phát âm
                             </button>
                             <button type="button" onclick="openLeaderboardModal('topic', currentTopicId)" class="px-3.5 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/80 text-sm font-bold rounded-xl transition-all flex items-center gap-1.5">
                                 <i class="fa-solid fa-ranking-star text-amber-500"></i> Bảng xếp hạng
@@ -559,7 +573,7 @@
             <!-- ========== VIEW 6: MATCHING / SELECT MEANING REVIEW MODE ========== -->
             <section id="view-matching" class="app-view hidden animate-fade-in max-w-4xl mx-auto">
                 <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
-                    <button onclick="openTopicDetail(currentTopicId)" class="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-brand-600 transition-colors">
+                    <button onclick="exitPracticeToOrigin()" class="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-brand-600 transition-colors">
                         <i class="fa-solid fa-arrow-left"></i> Thoát ôn tập
                     </button>
                     <div class="text-sm font-bold text-slate-800 truncate max-w-xs sm:max-w-md" id="mt-topic-title">Chủ đề</div>
@@ -652,7 +666,7 @@
             <!-- ========== VIEW 7: FILL IN THE WORD / MEANING MODE ========== -->
             <section id="view-fill" class="app-view hidden animate-fade-in max-w-2xl mx-auto">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
-                    <button onclick="openTopicDetail(currentTopicId)" class="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-brand-600 transition-colors">
+                    <button onclick="exitPracticeToOrigin()" class="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-brand-600 transition-colors">
                         <i class="fa-solid fa-arrow-left"></i> Thoát điền từ
                     </button>
                     <div class="text-sm font-bold text-slate-800 truncate max-w-xs" id="fw-topic-title">Chủ đề</div>
@@ -813,6 +827,259 @@
                         </button>
                     </div>
                     <div id="fw-leaderboard-box" class="mt-6 pt-6 border-t border-slate-100 text-left"></div>
+                </div>
+            </section>
+
+
+            <!-- ========== VIEW 7A-1: DICTATION MODE (NGHE & CHÉP CHÍNH TẢ) ========== -->
+            <section id="view-dictation" class="app-view hidden animate-fade-in max-w-2xl mx-auto">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
+                    <button type="button" onclick="exitPracticeToOrigin()" class="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-brand-600 transition-colors">
+                        <i class="fa-solid fa-arrow-left"></i> Thoát nghe chép
+                    </button>
+                    <div class="text-sm font-bold text-slate-800 truncate max-w-xs" id="dt-topic-title">Chủ đề</div>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="toggleSfxEnabled()" class="sfx-toggle-btn px-2.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-sky-400 text-xs font-semibold text-slate-600 transition-all shadow-2xs flex items-center gap-1.5" title="Bật / Tắt âm thanh hiệu ứng">
+                            <i class="sfx-toggle-icon fa-solid fa-volume-high text-sky-600"></i>
+                        </button>
+                        <button type="button" onclick="openLeaderboardModal('topic', currentTopicId, 'dictation')" class="px-2.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/80 text-xs font-bold transition-all flex items-center gap-1" title="Xem bảng xếp hạng">
+                            <i class="fa-solid fa-ranking-star text-amber-500"></i> <span class="hidden sm:inline">BXH</span>
+                        </button>
+                        <button type="button" onclick="beginDictationSession(false)" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all flex items-center gap-1.5">
+                            <i class="fa-solid fa-rotate-right"></i> Làm lại
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Progress -->
+                <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm mb-6">
+                    <div class="flex items-center justify-between text-xs font-semibold text-slate-500 mb-2">
+                        <div class="flex items-center gap-2">
+                            <span class="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 text-[11px] font-bold">Nghe & Chép</span>
+                            <span>Câu <span id="dt-current-num" class="text-sky-600 font-bold">0</span> / <span id="dt-total-num">0</span></span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="font-mono text-slate-600 bg-slate-100 px-2 py-0.5 rounded-lg"><i class="fa-regular fa-clock text-sky-500 mr-1"></i><span id="dt-timer">00:00</span></span>
+                            <span class="text-emerald-600">Đúng: <span id="dt-score-num">0</span></span>
+                        </div>
+                    </div>
+                    <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div id="dt-progress-bar" class="h-full bg-gradient-to-r from-sky-500 to-brand-600 transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Dictation Card -->
+                <div id="dt-card-container" class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-lg shadow-sky-900/5">
+                    <div class="text-center mb-6">
+                        <span class="inline-block px-3 py-1 rounded-full bg-sky-50 text-sky-700 text-xs font-bold uppercase tracking-wider mb-4">
+                            <i class="fa-solid fa-headphones mr-1"></i> Nghe phát âm và chép lại từ tiếng Anh
+                        </span>
+
+                        <div class="flex items-center justify-center gap-3 mb-4">
+                            <button type="button" id="dt-audio-wave" onclick="speakDictationWord(1.0)"
+                                class="dt-play-btn w-20 h-20 rounded-full bg-gradient-to-br from-sky-500 to-brand-600 hover:from-sky-600 hover:to-brand-700 text-white shadow-xl shadow-sky-500/30 flex flex-col items-center justify-center transition-all active:scale-95"
+                                title="Nghe lại tốc độ chuẩn (1.0x)">
+                                <i class="fa-solid fa-volume-high text-2xl"></i>
+                                <span class="text-[10px] font-bold mt-1 opacity-90">1.0x</span>
+                            </button>
+                            <button type="button" onclick="speakDictationWord(0.78)"
+                                class="px-4 py-3 rounded-2xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200/80 text-xs font-bold transition-all flex flex-col items-center gap-1"
+                                title="Nghe chậm 0.78x rõ tiếng không méo giọng">
+                                <i class="fa-solid fa-gauge-simple text-base"></i>
+                                <span>Nghe chậm</span>
+                            </button>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-center gap-2">
+                            <button type="button" onclick="toggleDictationMeaning()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-amber-50 text-slate-600 hover:text-amber-700 text-xs font-semibold transition-all">
+                                <i class="fa-regular fa-eye mr-1"></i> Gợi ý nghĩa
+                            </button>
+                            <button type="button" onclick="toggleDictationBlanks()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-brand-50 text-slate-600 hover:text-brand-700 text-xs font-semibold transition-all">
+                                <i class="fa-solid fa-font mr-1"></i> Hiện khung chữ
+                            </button>
+                        </div>
+
+                        <div id="dt-meaning-hint" class="hidden mt-3 text-sm font-bold text-amber-700 bg-amber-50 border border-amber-200/80 px-3.5 py-1.5 rounded-xl inline-block"></div>
+                        <div id="dt-blanks-hint" class="hidden mt-2 text-xs font-mono font-bold text-slate-600 bg-slate-100 px-3 py-1 rounded-lg inline-block"></div>
+                    </div>
+
+                    <form onsubmit="handleDictationSubmit(event)" class="space-y-4">
+                        <input id="dt-word-input" type="text" autocomplete="off" spellcheck="false" disabled placeholder="Gõ chính xác từ tiếng Anh bạn vừa nghe..."
+                            class="w-full px-4 py-3.5 rounded-2xl border-2 border-slate-200 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/15 outline-none text-lg font-bold font-mono text-center tracking-wide transition-all">
+
+                        <div id="dt-feedback" class="hidden p-4 rounded-2xl text-sm"></div>
+
+                        <div class="flex items-center gap-3 pt-1">
+                            <button id="dt-submit-btn" type="submit" disabled class="flex-1 py-3 bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white font-semibold rounded-xl shadow-md shadow-sky-600/20 transition-all">
+                                Kiểm tra chính tả
+                            </button>
+                            <button id="dt-next-btn" type="button" onclick="nextDictationQuestion()" class="hidden flex-1 py-3 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl shadow-md transition-all">
+                                Từ tiếp theo <i class="fa-solid fa-arrow-right ml-1.5"></i>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Dictation Summary -->
+                <div id="dt-summary-container" class="hidden bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-lg text-center animate-fade-in">
+                    <div class="w-16 h-16 rounded-2xl bg-sky-100 text-sky-600 flex items-center justify-center text-3xl mx-auto mb-4">
+                        <i class="fa-solid fa-headphones"></i>
+                    </div>
+                    <h3 class="text-2xl font-extrabold text-slate-900">Hoàn thành Nghe & Chép chính tả!</h3>
+                    <p id="dt-summary-msg" class="text-sm text-slate-500 mt-1 mb-4"></p>
+                    <div class="grid grid-cols-3 gap-3 max-w-md mx-auto mb-5">
+                        <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-100">
+                            <div class="text-[11px] font-bold text-emerald-600 uppercase">Chính xác</div>
+                            <div id="dt-sum-acc" class="text-lg font-extrabold text-emerald-700 mt-0.5">0%</div>
+                        </div>
+                        <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/80">
+                            <div class="text-[11px] font-bold text-slate-500 uppercase">Thời gian</div>
+                            <div id="dt-sum-time" class="text-lg font-extrabold font-mono text-slate-800 mt-0.5">0.0s</div>
+                        </div>
+                        <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200/80">
+                            <div class="text-[11px] font-bold text-amber-700 uppercase">Điểm XH</div>
+                            <div id="dt-sum-points" class="text-lg font-extrabold text-amber-600 mt-0.5">0 đ</div>
+                        </div>
+                    </div>
+                    <div id="dt-wrong-section" class="hidden text-left mb-6">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-rose-600 mb-2.5">Các từ chép sai cần nghe lại:</h4>
+                        <div id="dt-wrong-list" class="space-y-2 max-h-52 overflow-y-auto pr-1"></div>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-center gap-3">
+                        <button id="dt-retry-wrong-btn" type="button" onclick="retryWrongDictationWords()" class="hidden px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-all">
+                            <i class="fa-solid fa-rotate-right mr-1.5"></i> Nghe chép lại các từ sai
+                        </button>
+                        <button type="button" onclick="beginDictationSession(false)" class="px-5 py-2.5 bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-all">
+                            <i class="fa-solid fa-play mr-1.5"></i> Làm lại toàn bộ
+                        </button>
+                    </div>
+                    <div id="dt-leaderboard-box" class="mt-6 pt-6 border-t border-slate-100 text-left"></div>
+                </div>
+            </section>
+
+            <!-- ========== VIEW 7A-2: PRONUNCIATION CHECK BY MICROPHONE ========== -->
+            <section id="view-pronunciation" class="app-view hidden animate-fade-in max-w-2xl mx-auto">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
+                    <button type="button" onclick="exitPracticeToOrigin()" class="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-brand-600 transition-colors">
+                        <i class="fa-solid fa-arrow-left"></i> Thoát luyện phát âm
+                    </button>
+                    <div class="text-sm font-bold text-slate-800 truncate max-w-xs" id="pr-topic-title">Chủ đề</div>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="toggleSfxEnabled()" class="sfx-toggle-btn px-2.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-emerald-400 text-xs font-semibold text-slate-600 transition-all shadow-2xs flex items-center gap-1.5" title="Bật / Tắt âm thanh hiệu ứng">
+                            <i class="sfx-toggle-icon fa-solid fa-volume-high text-emerald-600"></i>
+                        </button>
+                        <button type="button" onclick="openLeaderboardModal('topic', currentTopicId, 'pronunciation')" class="px-2.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200/80 text-xs font-bold transition-all flex items-center gap-1" title="Xem bảng xếp hạng">
+                            <i class="fa-solid fa-ranking-star text-amber-500"></i> <span class="hidden sm:inline">BXH</span>
+                        </button>
+                        <button type="button" onclick="beginPronunciationSession(false)" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all flex items-center gap-1.5">
+                            <i class="fa-solid fa-rotate-right"></i> Làm lại
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Progress -->
+                <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm mb-6">
+                    <div class="flex items-center justify-between text-xs font-semibold text-slate-500 mb-2">
+                        <div class="flex items-center gap-2">
+                            <span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-bold">Kiểm tra Micro</span>
+                            <span>Từ <span id="pr-current-num" class="text-emerald-600 font-bold">0</span> / <span id="pr-total-num">0</span></span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <span class="font-mono text-slate-600 bg-slate-100 px-2 py-0.5 rounded-lg"><i class="fa-regular fa-clock text-emerald-500 mr-1"></i><span id="pr-timer">00:00</span></span>
+                            <span class="text-emerald-600">Đạt chuẩn: <span id="pr-score-num">0</span></span>
+                        </div>
+                    </div>
+                    <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div id="pr-progress-bar" class="h-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <!-- Pronunciation Card -->
+                <div id="pr-card-container" class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-lg shadow-emerald-900/5 text-center">
+                    <div id="pr-browser-warning" class="hidden mb-4 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-800 font-semibold">
+                        <i class="fa-solid fa-triangle-exclamation mr-1"></i> Trình duyệt này không hỗ trợ Web Speech API. Vui lòng mở VocaFlow bằng Google Chrome, Microsoft Edge hoặc Safari!
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                        <span class="inline-block px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold uppercase tracking-wider">
+                            Đọc to từ vựng bên dưới
+                        </span>
+                        <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100">
+                            <button type="button" data-accent="en-US" onclick="setPronunciationAccent('en-US')" class="pr-accent-btn px-2.5 py-1 rounded-lg bg-brand-600 text-white text-[11px] font-bold">Mỹ (US)</button>
+                            <button type="button" data-accent="en-GB" onclick="setPronunciationAccent('en-GB')" class="pr-accent-btn px-2.5 py-1 rounded-lg text-slate-600 text-[11px] font-semibold">Anh (UK)</button>
+                        </div>
+                    </div>
+
+                    <h3 id="pr-word-display" class="text-3xl sm:text-5xl font-extrabold text-slate-900 break-words">Đang chuẩn bị...</h3>
+                    <div id="pr-phonetic-display" class="hidden text-base font-mono text-brand-600 mt-2"></div>
+                    <div id="pr-pos-badge" class="hidden mt-2 inline-block px-2.5 py-0.5 rounded-lg bg-violet-50 border border-violet-200/80 text-violet-700 text-xs font-bold"></div>
+                    <div id="pr-meaning-display" class="text-sm sm:text-base text-slate-500 mt-2 font-medium"></div>
+
+                    <!-- Sample Audio Buttons -->
+                    <div class="flex items-center justify-center gap-2 mt-4">
+                        <button type="button" onclick="speakPronunciationSample(1.0)" class="px-3.5 py-1.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200/80 text-xs font-bold transition-all inline-flex items-center gap-1.5">
+                            <i class="fa-solid fa-volume-high"></i> Nghe mẫu
+                        </button>
+                        <button type="button" onclick="speakPronunciationSample(0.78)" class="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all inline-flex items-center gap-1.5">
+                            <i class="fa-solid fa-gauge-simple"></i> Nghe chậm
+                        </button>
+                    </div>
+
+                    <!-- Big Animated Mic Button -->
+                    <div class="my-7 flex flex-col items-center">
+                        <button type="button" id="pr-mic-btn" disabled onclick="togglePronunciationMic()"
+                            class="pr-mic-btn w-24 h-24 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 disabled:opacity-50 text-white shadow-xl shadow-emerald-500/30 flex items-center justify-center text-3xl transition-all active:scale-95"
+                            title="Bấm để nói vào Micro">
+                            <i class="fa-solid fa-microphone"></i>
+                        </button>
+                        <p id="pr-mic-status" class="text-xs sm:text-sm text-slate-500 font-medium mt-3.5">Bấm nút Micro bên trên rồi đọc rõ từ tiếng Anh</p>
+                    </div>
+
+                    <!-- Scoring Result -->
+                    <div id="pr-result-box" class="hidden mb-5 text-left"></div>
+
+                    <div class="flex items-center justify-center gap-3 pt-2">
+                        <button type="button" id="pr-next-btn" disabled onclick="nextPronunciationWord()"
+                            class="w-full sm:w-auto px-7 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-sm font-bold shadow-sm transition-all">
+                            Từ tiếp theo <i class="fa-solid fa-arrow-right ml-1.5"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Pronunciation Summary -->
+                <div id="pr-summary-container" class="hidden bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-lg text-center animate-fade-in">
+                    <div class="w-16 h-16 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-3xl mx-auto mb-4">
+                        <i class="fa-solid fa-microphone-lines"></i>
+                    </div>
+                    <h3 class="text-2xl font-extrabold text-slate-900">Hoàn thành luyện phát âm!</h3>
+                    <p id="pr-summary-msg" class="text-sm text-slate-500 mt-1 mb-4"></p>
+                    <div class="grid grid-cols-3 gap-3 max-w-md mx-auto mb-5">
+                        <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-100">
+                            <div class="text-[11px] font-bold text-emerald-600 uppercase">Đạt chuẩn</div>
+                            <div id="pr-sum-acc" class="text-lg font-extrabold text-emerald-700 mt-0.5">0%</div>
+                        </div>
+                        <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/80">
+                            <div class="text-[11px] font-bold text-slate-500 uppercase">Thời gian</div>
+                            <div id="pr-sum-time" class="text-lg font-extrabold font-mono text-slate-800 mt-0.5">0.0s</div>
+                        </div>
+                        <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200/80">
+                            <div class="text-[11px] font-bold text-amber-700 uppercase">Điểm XH</div>
+                            <div id="pr-sum-points" class="text-lg font-extrabold text-amber-600 mt-0.5">0 đ</div>
+                        </div>
+                    </div>
+                    <div id="pr-wrong-section" class="hidden text-left mb-6">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-rose-600 mb-2.5">Các từ cần luyện đọc thêm:</h4>
+                        <div id="pr-wrong-list" class="space-y-2 max-h-52 overflow-y-auto pr-1"></div>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-center gap-3">
+                        <button id="pr-retry-wrong-btn" type="button" onclick="retryWrongPronunciationWords()" class="hidden px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-all">
+                            <i class="fa-solid fa-rotate-right mr-1.5"></i> Đọc lại các từ chưa đạt
+                        </button>
+                        <button type="button" onclick="beginPronunciationSession(false)" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-all">
+                            <i class="fa-solid fa-play mr-1.5"></i> Luyện lại toàn bộ
+                        </button>
+                    </div>
+                    <div id="pr-leaderboard-box" class="mt-6 pt-6 border-t border-slate-100 text-left"></div>
                 </div>
             </section>
 
@@ -1419,6 +1686,9 @@
                     </div>
                 </div>
 
+                <!-- Daily Streak 🔥 & 16-Week Study Activity Heatmap -->
+                <div id="profile-streak-heatmap-card"></div>
+
                 <!-- Two-Column Settings & Account Grid -->
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                     <!-- Left Column: Chill Music & Theme Mode -->
@@ -1725,8 +1995,9 @@
 
                 <!-- Admin Sub-tabs (Chỉ hiện tab thuộc quyền của tài khoản) -->
                 <div class="flex flex-wrap gap-2 mb-5 border-b border-slate-200 pb-3">
-                    <button id="admin-tab-users" onclick="switchAdminTab('users')" class="px-4 py-2 rounded-xl text-sm font-semibold transition-all bg-brand-600 text-white shadow-sm">
-                        <i class="fa-solid fa-user-gear mr-1.5"></i> Quản lý Tài khoản
+                    <button id="admin-tab-users" onclick="switchAdminTab('users')" class="px-4 py-2 rounded-xl text-sm font-semibold transition-all bg-brand-600 text-white shadow-sm inline-flex items-center gap-1.5">
+                        <i class="fa-solid fa-user-gear"></i> Quản lý Tài khoản
+                        <span id="admin-users-pending-badge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white">0</span>
                     </button>
                     <button id="admin-tab-topics" onclick="switchAdminTab('topics')" class="px-4 py-2 rounded-xl text-sm font-semibold transition-all bg-white text-slate-600 border border-slate-200 hover:bg-slate-50">
                         <i class="fa-solid fa-gavel mr-1.5"></i> Kiểm duyệt Chủ đề
@@ -1738,15 +2009,40 @@
                         <i class="fa-regular fa-comments"></i> Góp ý & Báo lỗi
                         <span id="admin-fb-pending-badge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white">0</span>
                     </button>
+                    <button id="admin-tab-audit" onclick="switchAdminTab('audit')" class="hidden px-4 py-2 rounded-xl text-sm font-semibold transition-all bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 inline-flex items-center gap-1.5">
+                        <i class="fa-solid fa-clipboard-list"></i> Nhật ký quản trị
+                    </button>
                 </div>
 
                 <!-- Admin Users Table -->
-                <div id="admin-panel-users" class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
-                    <div id="admin-users-readonly-banner" class="hidden px-5 py-3 bg-blue-50/80 border-b border-blue-200/70 text-xs text-brand-700 font-medium flex items-center gap-2">
-                        <i class="fa-solid fa-circle-info shrink-0"></i>
-                        <span>Quyền <b>Quản lý tài khoản</b> cho phép xem danh sách tài khoản trên hệ thống. Chỉ tài khoản <b>Admin</b> mới được phân quyền, cắt chức hoặc khóa/xóa tài khoản.</span>
+                <div id="admin-panel-users" class="space-y-4">
+                    <!-- Yêu cầu khóa tài khoản được phân quyền (Admin duyệt / Quản lý TK theo dõi) -->
+                    <div id="admin-lock-requests-section" class="hidden bg-white rounded-3xl border border-amber-200/90 shadow-sm overflow-hidden"></div>
+
+                    <!-- Sub-tabs chuyển giữa Tài khoản hiện có & Tài khoản đã xóa (Chỉ Admin thấy) -->
+                    <div id="admin-users-subtabs" class="hidden flex flex-wrap items-center justify-between gap-3">
+                        <div class="inline-flex p-1 rounded-2xl bg-slate-100 border border-slate-200/80">
+                            <button type="button" id="admin-users-subtab-active" onclick="switchAdminUsersSubtab('active')"
+                                class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all inline-flex items-center gap-1.5 bg-white text-brand-700 shadow-xs">
+                                <i class="fa-solid fa-users text-xs"></i>
+                                <span>Tài khoản hiện có</span>
+                                <span id="admin-users-active-count" class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-brand-50 text-brand-700">0</span>
+                            </button>
+                            <button type="button" id="admin-users-subtab-deleted" onclick="switchAdminUsersSubtab('deleted')"
+                                class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all inline-flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+                                <i class="fa-solid fa-trash-arrow-up text-xs"></i>
+                                <span>Tài khoản đã xóa</span>
+                                <span id="admin-users-deleted-count" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white">0</span>
+                            </button>
+                        </div>
                     </div>
-                    <div class="overflow-x-auto">
+
+                    <div id="admin-users-active-card" class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+                        <div id="admin-users-readonly-banner" class="hidden px-5 py-3 bg-blue-50/80 border-b border-blue-200/70 text-xs text-brand-700 font-medium flex items-center gap-2">
+                            <i class="fa-solid fa-circle-info shrink-0"></i>
+                            <span>Quyền <b>Quản lý tài khoản</b> có thể <b>khóa / mở khóa trực tiếp tài khoản thường</b>. Với <b>tài khoản được phân quyền</b>, cần gửi báo cáo lý do để <b>Admin duyệt</b> trước khi khóa.</span>
+                        </div>
+                        <div class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
                             <thead>
                                 <tr class="bg-slate-50 border-b border-slate-100 text-xs font-bold text-slate-500 uppercase">
@@ -1761,6 +2057,46 @@
                             </thead>
                             <tbody id="admin-users-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
                         </table>
+                        </div>
+                    </div>
+
+                    <!-- Danh sách Tài khoản đã xóa (Chỉ Admin xem & khôi phục) -->
+                    <div id="admin-users-deleted-card" class="hidden bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+                        <div class="p-4 sm:px-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/60">
+                            <div>
+                                <h3 class="text-sm font-extrabold text-slate-800 flex items-center gap-2">
+                                    <i class="fa-solid fa-trash-arrow-up text-rose-600"></i>
+                                    <span>Danh sách tài khoản đã xóa</span>
+                                </h3>
+                                <p class="text-xs text-slate-500 mt-0.5">Các tài khoản bạn đã xóa được lưu tại đây để khôi phục lại nguyên trạng hoặc xóa vĩnh viễn.</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <div class="relative">
+                                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                                    <input id="admin-deleted-users-search" type="text" oninput="renderAdminDeletedUsers()" placeholder="Tìm tên, @tài khoản..."
+                                        class="pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs outline-none focus:border-brand-500 w-44 sm:w-52">
+                                </div>
+                                <select id="admin-deleted-users-scope" onchange="renderAdminDeletedUsers()"
+                                    class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:border-brand-500">
+                                    <option value="mine">Do tôi đã xóa</option>
+                                    <option value="all">Tất cả tài khoản đã xóa</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-50 border-b border-slate-100 text-xs font-bold text-slate-500 uppercase">
+                                        <th class="py-3.5 px-5">Người dùng</th>
+                                        <th class="py-3.5 px-5">Tài khoản</th>
+                                        <th class="py-3.5 px-5">Vai trò & Quyền cũ</th>
+                                        <th class="py-3.5 px-5">Thông tin xóa</th>
+                                        <th class="py-3.5 px-5 text-right">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="admin-deleted-users-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
 
@@ -1840,40 +2176,187 @@
                         </div>
                     </div>
 
-                    <!-- Sub-panel 1: Góp ý Chủ đề (VIP Dashboard) -->
-                    <div id="admin-fb-pane-topic" class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
-                        <div id="admin-fb-stats-bar" class="px-4 sm:px-6 pt-4 pb-3 border-b border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50/40"></div>
-                        <div class="p-4 sm:px-6 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-50/60">
-                            <div>
-                                <h3 class="text-sm font-bold text-slate-800">Góp ý & Đánh giá Chủ đề từ vựng</h3>
-                                <p class="text-xs text-slate-500">Phản hồi nhanh, ghim đánh giá nổi bật, xem từ vựng được báo lỗi và đánh dấu đã xử lý.</p>
-                            </div>
-                            <div class="flex flex-wrap items-center gap-2">
-                                <div class="relative flex-1 sm:w-56">
-                                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-                                    <input id="admin-fb-search" type="text" oninput="renderAdminFeedbacks()" placeholder="Tìm nội dung, chủ đề, từ vựng..."
-                                        class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs outline-none focus:border-brand-500">
+                    <!-- Sub-panel 1: Góp ý Chủ đề (Gom theo từng Chủ đề 2 cột + Bộ lọc Từ khóa bị cấm) -->
+                    <div id="admin-fb-pane-topic" class="space-y-4">
+                        <!-- Top Stats + Banned Keywords Toggle -->
+                        <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+                            <div class="px-4 sm:px-6 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-slate-50/60">
+                                <div>
+                                    <h3 class="text-sm font-extrabold text-slate-800 flex items-center gap-2">
+                                        <i class="fa-solid fa-layer-group text-brand-600"></i>
+                                        <span>Góp ý & Đánh giá theo từng Chủ đề</span>
+                                    </h3>
+                                    <p class="text-xs text-slate-500 mt-0.5">Chọn một chủ đề ở cột trái để xem riêng đánh giá & bình luận của chủ đề đó.</p>
                                 </div>
-                                <select id="admin-fb-cat-filter" onchange="renderAdminFeedbacks()" class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:border-brand-500">
-                                    <option value="all">Mọi số sao</option>
-                                    <option value="5">★★★★★ (5 sao)</option>
-                                    <option value="4">★★★★ (4 sao)</option>
-                                    <option value="3">★★★ (3 sao)</option>
-                                    <option value="2">★★ (2 sao)</option>
-                                    <option value="1">★ (1 sao)</option>
-                                </select>
-                                <select id="admin-fb-status-filter" onchange="renderAdminFeedbacks()" class="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:border-brand-500">
-                                    <option value="all">Mọi trạng thái</option>
-                                    <option value="open">Chờ xử lý</option>
-                                    <option value="resolved">Đã xử lý</option>
-                                </select>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <button type="button" id="admin-banned-kw-toggle-btn" onclick="toggleAdminBannedKeywordsPanel()"
+                                        class="hidden px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200/90 text-xs font-extrabold transition-all inline-flex items-center gap-2 shadow-2xs">
+                                        <i class="fa-solid fa-shield-halved"></i>
+                                        <span>Từ khóa bị cấm</span>
+                                        <span id="admin-banned-kw-count-pill" class="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black">0</span>
+                                    </button>
+                                    <button type="button" id="admin-banned-log-toggle-btn" onclick="toggleAdminBannedLogsPanel()"
+                                        class="hidden px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/90 text-xs font-extrabold transition-all inline-flex items-center gap-2 shadow-2xs">
+                                        <i class="fa-solid fa-clipboard-list"></i>
+                                        <span>Nhật ký vi phạm</span>
+                                        <span id="admin-banned-log-count-pill" class="px-1.5 py-0.5 rounded-full bg-amber-600 text-white text-[10px] font-black">0</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Collapsible Banned Keywords Manager (Admin only) -->
+                            <div id="admin-banned-kw-panel" class="hidden px-4 sm:px-6 py-4 border-b border-rose-200/70 bg-rose-50/40 space-y-3 animate-fade-in">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div class="flex items-center gap-2">
+                                        <span class="w-8 h-8 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                                            <i class="fa-solid fa-ban text-sm"></i>
+                                        </span>
+                                        <div>
+                                            <div class="text-xs sm:text-sm font-extrabold text-slate-900">Bộ lọc Từ khóa bị cấm (Tự động xóa)</div>
+                                            <div class="text-[11px] text-slate-500">Bất kỳ đánh giá chủ đề hoặc bình luận nào chứa từ khóa bên dưới sẽ tự động bị xóa ngay lập tức.</div>
+                                        </div>
+                                    </div>
+                                    <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-rose-200/80 cursor-pointer">
+                                        <input type="checkbox" id="admin-banned-kw-enabled" onchange="toggleBannedKeywordsEnabled(this.checked)" class="w-4 h-4 accent-rose-600 cursor-pointer">
+                                        <span class="text-xs font-bold text-slate-700">Bật tự động xóa</span>
+                                    </label>
+                                </div>
+
+                                <form onsubmit="handleAddBannedKeywords(event)" class="flex flex-col sm:flex-row gap-2">
+                                    <input id="admin-banned-kw-input" type="text" maxlength="300"
+                                        placeholder="Nhập từ khóa cấm (nhiều từ cách nhau bởi dấu phẩy, VD: cc, rác, ngu, tục)..."
+                                        class="flex-1 px-3.5 py-2 rounded-xl border border-rose-200 bg-white text-xs sm:text-sm outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/15">
+                                    <button type="submit" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-xs transition-all shrink-0 inline-flex items-center justify-center gap-1.5">
+                                        <i class="fa-solid fa-plus"></i> Thêm từ cấm
+                                    </button>
+                                </form>
+
+                                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                    <label class="inline-flex items-center gap-1.5 font-semibold text-slate-600 cursor-pointer">
+                                        <input type="checkbox" id="admin-banned-kw-autopurge" checked class="w-3.5 h-3.5 accent-rose-600">
+                                        <span>Tự quét & xóa luôn đánh giá / bình luận cũ vi phạm khi thêm từ</span>
+                                    </label>
+                                    <div class="flex items-center gap-2">
+                                        <button type="button" onclick="scanAndPurgeBannedFeedbacks(false)"
+                                            class="px-2.5 py-1 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 font-bold inline-flex items-center gap-1 transition-colors">
+                                            <i class="fa-solid fa-broom text-[10px]"></i> Quét & xóa vi phạm cũ
+                                        </button>
+                                        <button type="button" id="admin-banned-kw-clear-btn" onclick="confirmClearAllBannedKeywords()"
+                                            class="hidden px-2.5 py-1 rounded-lg bg-white hover:bg-rose-100 text-slate-500 hover:text-rose-700 border border-slate-200 font-bold transition-colors">
+                                            Xóa tất cả
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div id="admin-banned-kw-list" class="flex flex-wrap gap-1.5 pt-1"></div>
+                            </div>
+
+                            <!-- Collapsible Banned Keyword Violation Audit Log (Admin only) -->
+                            <div id="admin-banned-log-panel" class="hidden px-4 sm:px-6 py-4 border-b border-amber-200/70 bg-amber-50/35 space-y-3 animate-fade-in">
+                                <div class="flex flex-wrap items-center justify-between gap-2.5">
+                                    <div class="flex items-center gap-2">
+                                        <span class="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                                            <i class="fa-solid fa-user-secret text-sm"></i>
+                                        </span>
+                                        <div>
+                                            <div class="text-xs sm:text-sm font-extrabold text-slate-900">Nhật ký vi phạm từ khóa bị cấm</div>
+                                            <div class="text-[11px] text-slate-500">Ghi lại chính xác ai đã cố đăng, đăng ở chủ đề nào, từ cấm nào và nguyên văn nội dung trước khi bị tự động xóa.</div>
+                                        </div>
+                                    </div>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <div class="relative">
+                                            <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[11px]"></i>
+                                            <input id="admin-banned-log-search" type="text" oninput="renderAdminBannedLogsUI()" placeholder="Tìm người dùng, từ cấm, nội dung..."
+                                                class="pl-7 pr-3 py-1.5 rounded-xl border border-amber-200 bg-white text-xs outline-none focus:border-amber-500 w-52">
+                                        </div>
+                                        <button type="button" id="admin-banned-log-clear-btn" onclick="confirmClearAllBannedLogs()"
+                                            class="hidden px-2.5 py-1.5 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold transition-colors">
+                                            <i class="fa-solid fa-trash-can mr-1"></i>Xóa nhật ký
+                                        </button>
+                                    </div>
+                                </div>
+                                <div id="admin-banned-log-list" class="space-y-2.5 max-h-[340px] overflow-y-auto pr-0.5"></div>
+                            </div>
+
+                            <div id="admin-fb-stats-bar" class="px-4 sm:px-6 py-3.5 grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50/40"></div>
+                        </div>
+
+                        <!-- 2-Column Topic Master-Detail Container -->
+                        <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+                            <div class="grid grid-cols-1 lg:grid-cols-12 min-h-[540px]">
+                                <!-- Left Column: Danh sách Chủ đề có đánh giá -->
+                                <div class="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-slate-200/80 flex flex-col bg-slate-50/40">
+                                    <div class="p-4 border-b border-slate-100 space-y-2.5">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Chủ đề (<span id="admin-fb-topics-count">0</span>)</span>
+                                            <span class="text-[11px] text-slate-400">Bấm chọn để xem</span>
+                                        </div>
+                                        <div class="relative">
+                                            <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                                            <input id="admin-fb-topic-search" type="text" oninput="renderAdminFeedbacks()" placeholder="Tìm tên chủ đề, mã chia sẻ..."
+                                                class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 bg-white text-xs outline-none focus:border-brand-500">
+                                        </div>
+                                        <div id="admin-fb-topic-filter-pills" class="flex items-center gap-1 overflow-x-auto no-scrollbar pt-0.5">
+                                            <button type="button" data-afbtf="all" onclick="setAdminFbTopicFilter('all')" class="afbt-pill px-2.5 py-1 rounded-lg text-[11px] font-bold bg-brand-600 text-white whitespace-nowrap">Tất cả</button>
+                                            <button type="button" data-afbtf="open" onclick="setAdminFbTopicFilter('open')" class="afbt-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white border border-slate-200 text-slate-600 whitespace-nowrap">Chờ xử lý</button>
+                                            <button type="button" data-afbtf="low" onclick="setAdminFbTopicFilter('low')" class="afbt-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white border border-slate-200 text-slate-600 whitespace-nowrap">Sao thấp (≤3★)</button>
+                                        </div>
+                                    </div>
+                                    <div id="admin-fb-topics-list" class="divide-y divide-slate-100 overflow-y-auto max-h-[340px] lg:max-h-[560px] flex-1"></div>
+                                </div>
+
+                                <!-- Right Column: Danh sách Đánh giá & Bình luận của Chủ đề đang chọn -->
+                                <div class="lg:col-span-8 flex flex-col bg-white">
+                                    <div id="admin-fb-selected-header" class="px-5 py-3.5 border-b border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-3">
+                                        <div class="text-xs text-slate-400 font-medium">Chọn một chủ đề bên trái để xem đánh giá chi tiết.</div>
+                                    </div>
+                                    <div class="px-4 sm:px-5 py-3 border-b border-slate-100 flex flex-wrap items-center gap-2 bg-white">
+                                        <div class="relative flex-1 min-w-[180px]">
+                                            <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                                            <input id="admin-fb-search" type="text" oninput="renderAdminFeedbacks()" placeholder="Tìm trong đánh giá / bình luận của chủ đề này..."
+                                                class="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs outline-none focus:border-brand-500">
+                                        </div>
+                                        <select id="admin-fb-cat-filter" onchange="renderAdminFeedbacks()" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:border-brand-500">
+                                            <option value="all">Mọi số sao</option>
+                                            <option value="5">★★★★★ (5 sao)</option>
+                                            <option value="4">★★★★ (4 sao)</option>
+                                            <option value="3">★★★ (3 sao)</option>
+                                            <option value="2">★★ (2 sao)</option>
+                                            <option value="1">★ (1 sao)</option>
+                                        </select>
+                                        <select id="admin-fb-status-filter" onchange="renderAdminFeedbacks()" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:border-brand-500">
+                                            <option value="all">Mọi trạng thái</option>
+                                            <option value="open">Chờ xử lý</option>
+                                            <option value="resolved">Đã xử lý</option>
+                                        </select>
+                                    </div>
+                                    <div id="admin-feedbacks-list" class="p-4 sm:p-5 space-y-3.5 overflow-y-auto max-h-[560px] flex-1 bg-slate-50/30"></div>
+                                </div>
                             </div>
                         </div>
-                        <div id="admin-feedbacks-list" class="p-4 sm:p-5 space-y-3.5 bg-slate-50/30"></div>
                     </div>
 
-                    <!-- Sub-panel 2: Tin nhắn góp ý Quy tắc (Giao diện hộp thoại 2 cột cho Admin & Nội dung) -->
+                    <!-- Sub-panel 2: Hộp thư Hỗ trợ (Tự động phân cột lọc theo Gợi ý câu hỏi + Nội dung khác) -->
                     <div id="admin-fb-pane-rulechat" class="hidden bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+                        <!-- Thanh cột lọc tự động đồng bộ từ Gợi ý câu hỏi (Tin nhắn tự động) + Nội dung khác -->
+                        <div class="px-4 sm:px-5 py-3.5 border-b border-slate-200/80 bg-slate-50/70 space-y-2.5">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <span class="text-xs font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                                        <i class="fa-solid fa-filter text-[#0084ff]"></i>
+                                        <span>Phân loại theo Gợi ý câu hỏi</span>
+                                    </span>
+                                    <span id="admin-rc-cat-active-label" class="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-blue-50 text-[#0084ff] border border-blue-200/70 text-[10.5px] font-bold truncate max-w-[260px]"></span>
+                                </div>
+                                <button type="button" id="admin-rc-manage-flows-btn" onclick="switchAdminFeedbackSubtab('autoreply')"
+                                    class="hidden px-2.5 py-1 rounded-xl bg-white hover:bg-blue-50 text-[#0084ff] border border-slate-200 hover:border-blue-300 text-[11px] font-bold transition-colors inline-flex items-center gap-1 shrink-0"
+                                    title="Thêm hoặc sửa gợi ý câu hỏi — cột lọc sẽ tự cập nhật tại đây">
+                                    <i class="fa-solid fa-plus text-[10px]"></i> Thêm / sửa gợi ý
+                                </button>
+                            </div>
+                            <div id="admin-rc-category-bar" class="flex items-stretch gap-2 overflow-x-auto no-scrollbar pb-0.5"></div>
+                        </div>
+
                         <div class="grid grid-cols-1 lg:grid-cols-12 min-h-[540px]">
                             <!-- Cột trái: Danh sách học viên đã nhắn -->
                             <div class="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-slate-200/80 flex flex-col bg-slate-50/40">
@@ -1882,7 +2365,7 @@
                                         <h3 class="text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
                                             <i class="fa-solid fa-inbox text-brand-600"></i> Hộp thư Hỗ trợ
                                         </h3>
-                                        <span class="text-[11px] font-semibold text-slate-400">Admin & Nội dung</span>
+                                        <span id="admin-rc-role-scope-label" class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10.5px] font-bold">Admin (Toàn quyền)</span>
                                     </div>
                                     <div class="relative">
                                         <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
@@ -2058,13 +2541,25 @@
                                             <span class="text-[11px] font-bold text-[#0084ff]">Bật</span>
                                         </label>
                                     </div>
-                                    <div>
-                                        <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Tần suất tự gửi</label>
-                                        <select id="ar-autoreply-cooldown" onchange="onAutoReplyFieldChange()" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:border-[#0084ff]">
-                                            <option value="day">1 lần / ngày</option>
-                                            <option value="30m">Mỗi phiên mới (sau 30 phút)</option>
-                                            <option value="always">Luôn gửi sau mỗi tin nhắn</option>
-                                        </select>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Tần suất tự gửi</label>
+                                            <select id="ar-autoreply-cooldown" onchange="onAutoReplyFieldChange()" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:border-[#0084ff]">
+                                                <option value="day">1 lần / ngày</option>
+                                                <option value="30m">Mỗi phiên mới (sau 30 phút)</option>
+                                                <option value="always">Luôn gửi sau mỗi tin nhắn</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="block text-[11px] font-bold text-slate-500 uppercase mb-1">Nhóm xem "Nội dung khác"</label>
+                                            <select id="ar-other-route-to" onchange="onAutoReplyFieldChange()" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:border-[#0084ff]">
+                                                <option value="all">Tất cả 3 nhóm (ND, KD & QL TK)</option>
+                                                <option value="both">Nội dung & Kiểm duyệt</option>
+                                                <option value="content">Chỉ nhóm Nội dung</option>
+                                                <option value="moderation">Chỉ nhóm Kiểm duyệt</option>
+                                                <option value="accounts">Chỉ nhóm QL tài khoản</option>
+                                            </select>
+                                        </div>
                                     </div>
                                     <div>
                                         <textarea id="ar-reply-text" rows="2" maxlength="500" oninput="onAutoReplyFieldChange()"
@@ -2115,6 +2610,52 @@
                         </div>
                     </div>
                 </div>
+                <!-- Admin Audit Log Panel (Nhật ký hoạt động quản trị - Chỉ Admin thấy) -->
+                <div id="admin-panel-audit" class="hidden bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+                    <div class="p-4 sm:px-6 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/60">
+                        <div>
+                            <h3 class="text-sm font-extrabold text-slate-800 flex items-center gap-2">
+                                <i class="fa-solid fa-clipboard-list text-brand-600"></i>
+                                <span>Nhật ký hoạt động quản trị (<span id="admin-audit-total-count">0</span>)</span>
+                            </h3>
+                            <p class="text-xs text-slate-500 mt-0.5">Ghi lại toàn bộ thao tác phân quyền, khóa/xóa/khôi phục tài khoản, kiểm duyệt chủ đề và chỉnh sửa Quy tắc.</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <div class="relative">
+                                <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                                <input id="admin-audit-search" type="text" oninput="renderAdminAuditLogs()" placeholder="Tìm người thao tác, đối tượng..."
+                                    class="pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs outline-none focus:border-brand-500 w-48 sm:w-56">
+                            </div>
+                            <select id="admin-audit-cat-filter" onchange="renderAdminAuditLogs()"
+                                class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-none focus:border-brand-500">
+                                <option value="all">Tất cả hoạt động</option>
+                                <option value="perm">Phân quyền / Cắt chức</option>
+                                <option value="lock">Khóa / Yêu cầu khóa</option>
+                                <option value="user">Xóa / Khôi phục TK</option>
+                                <option value="topic">Kiểm duyệt Chủ đề & Từ</option>
+                                <option value="rule">Nội dung Quy tắc</option>
+                            </select>
+                            <button type="button" onclick="confirmClearAdminAuditLogs()" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold transition-all" title="Xóa nhật ký quản trị">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-100 text-xs font-bold text-slate-500 uppercase">
+                                    <th class="py-3.5 px-5">Thời gian</th>
+                                    <th class="py-3.5 px-5">Người thực hiện</th>
+                                    <th class="py-3.5 px-5">Hành động</th>
+                                    <th class="py-3.5 px-5">Đối tượng</th>
+                                    <th class="py-3.5 px-5">Chi tiết</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-audit-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+                        </table>
+                    </div>
+                </div>
+
             </section>
         </main>
     </div>
@@ -2264,6 +2805,14 @@
                         <span id="rc-plus-sound-label">Âm báo tin nhắn: Bật</span>
                     </button>
                 </div>
+                <!-- Anti-Spam Cooldown Banner -->
+                <div id="rc-spam-banner" class="hidden px-3.5 py-2 bg-amber-50 border-b border-amber-200/80 text-amber-800 text-[11.5px] font-bold flex items-center justify-between gap-2 animate-fade-in">
+                    <span class="flex items-center gap-1.5 min-w-0">
+                        <i class="fa-solid fa-shield-halved text-amber-600 shrink-0"></i>
+                        <span id="rc-spam-banner-text" class="truncate">Bạn đang gửi quá nhanh, vui lòng đợi...</span>
+                    </span>
+                </div>
+
                 <!-- Active Attached Tag Chip -->
                 <div id="rc-attached-pill-bar" class="hidden px-3.5 pt-2 flex items-center justify-between gap-2 text-xs">
                     <div id="rc-context-summary" class="flex items-center gap-1.5 min-w-0 truncate"></div>
@@ -2588,15 +3137,15 @@
                     <div class="font-bold flex items-center gap-1.5">
                         <i class="fa-solid fa-crown text-indigo-600"></i> Tài khoản này đang là Admin (Toàn quyền)
                     </div>
-                    <p>Admin mặc định có toàn bộ 3 quyền và quyền phân quyền cho người khác. Để phân từng quyền riêng lẻ hoặc cắt chức, hãy tắt chế độ Admin bên dưới.</p>
+                    <p>Admin mặc định có toàn bộ 4 quyền và quyền phân quyền cho người khác. Để phân từng quyền riêng lẻ hoặc cắt chức, hãy tắt chế độ Admin bên dưới.</p>
                 </div>
 
-                <!-- 3 Modular Permissions (can assign 1, 2, or all 3 to 1 account) -->
+                <!-- 4 Modular Permissions (can assign 1, 2, 3, or all 4 to 1 account) -->
                 <div id="perm-modal-subperms-box" class="space-y-2.5">
                     <div class="flex items-center justify-between">
                         <span class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Chọn quyền hạn (có thể chọn nhiều)</span>
                         <div class="flex items-center gap-1.5">
-                            <button type="button" onclick="setAllModalPerms(true)" class="px-2.5 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 text-[11px] font-bold transition-all">Cấp cả 3</button>
+                            <button type="button" onclick="setAllModalPerms(true)" class="px-2.5 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 text-[11px] font-bold transition-all">Cấp cả 4</button>
                             <button type="button" onclick="setAllModalPerms(false)" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[11px] font-bold transition-all">Cắt hết chức</button>
                         </div>
                     </div>
@@ -2609,7 +3158,7 @@
                             </div>
                             <div>
                                 <div class="text-sm font-bold text-slate-800">Quản lý tài khoản</div>
-                                <div class="text-xs text-slate-500">Chỉ xem danh sách tài khoản trên hệ thống (không được tự tăng quyền).</div>
+                                <div class="text-xs text-slate-500">Xem danh sách, khóa trực tiếp tài khoản thường và gửi báo cáo xin Admin duyệt khóa tài khoản được phân quyền.</div>
                             </div>
                         </div>
                         <input id="perm-chk-accounts" type="checkbox" class="w-5 h-5 rounded accent-brand-600 cursor-pointer shrink-0">
@@ -2642,6 +3191,20 @@
                         </div>
                         <input id="perm-chk-content" type="checkbox" class="w-5 h-5 rounded accent-emerald-600 cursor-pointer shrink-0">
                     </label>
+
+                    <!-- Perm 4: CSKH -->
+                    <label class="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-slate-200/80 hover:border-violet-300 bg-white cursor-pointer transition-all">
+                        <div class="flex items-start gap-3 min-w-0">
+                            <div class="w-9 h-9 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center shrink-0 mt-0.5">
+                                <i class="fa-solid fa-headset"></i>
+                            </div>
+                            <div>
+                                <div class="text-sm font-bold text-slate-800">Chăm sóc khách hàng (CSKH)</div>
+                                <div class="text-xs text-slate-500">Xem và xử lý Góp ý Chủ đề, Hộp thư Hỗ trợ và cài đặt Tin nhắn tự động.</div>
+                            </div>
+                        </div>
+                        <input id="perm-chk-cskh" type="checkbox" class="w-5 h-5 rounded accent-violet-600 cursor-pointer shrink-0">
+                    </label>
                 </div>
 
                 <!-- Optional full Admin switch -->
@@ -2662,6 +3225,54 @@
                     <button type="button" onclick="closeModal('perm-modal')" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Hủy</button>
                     <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-sm flex items-center gap-1.5">
                         <i class="fa-solid fa-floppy-disk"></i> Lưu phân quyền
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Lock Request Modal (Quản lý tài khoản gửi báo cáo lý do khóa tài khoản được phân quyền lên Admin) -->
+    <div id="lock-request-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl animate-fade-in">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                    <i class="fa-solid fa-flag text-rose-600"></i> Báo cáo yêu cầu khóa tài khoản
+                </h3>
+                <button type="button" onclick="closeModal('lock-request-modal')" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form onsubmit="handleSubmitLockRequest(event)" class="space-y-4">
+                <input type="hidden" id="lock-req-uid">
+
+                <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div id="lock-req-avatar" class="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 font-extrabold text-sm flex items-center justify-center overflow-hidden shrink-0">U</div>
+                        <div class="min-w-0">
+                            <div id="lock-req-name" class="text-sm font-extrabold text-slate-900 truncate">Tên người dùng</div>
+                            <div id="lock-req-username" class="text-xs font-mono text-slate-500">@username</div>
+                        </div>
+                    </div>
+                    <div id="lock-req-perms" class="flex flex-wrap gap-1"></div>
+                </div>
+
+                <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200/80 text-xs text-amber-800 flex items-start gap-2 leading-relaxed">
+                    <i class="fa-solid fa-shield-halved text-amber-600 mt-0.5 shrink-0"></i>
+                    <span>Đây là <b>tài khoản được phân quyền</b>. Báo cáo của bạn sẽ được gửi tới <b>Admin</b> để xem xét và duyệt khóa.</span>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 uppercase mb-1.5">Lý do muốn khóa tài khoản *</label>
+                    <textarea id="lock-req-reason" rows="4" maxlength="600" required
+                        placeholder="Mô tả rõ hành vi vi phạm hoặc lý do đề xuất khóa tài khoản này..."
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 outline-none text-sm resize-none"></textarea>
+                </div>
+
+                <div class="flex justify-end gap-2.5 pt-1">
+                    <button type="button" onclick="closeModal('lock-request-modal')" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Hủy</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm flex items-center gap-1.5">
+                        <i class="fa-solid fa-paper-plane text-xs"></i> Gửi báo cáo lên Admin
                     </button>
                 </div>
             </form>
@@ -2721,12 +3332,11 @@
                     </button>
                 </div>
 
-                <!-- Scope & Period Switchers inside Header -->
+                <!-- Topic Badge & Period Switcher inside Header -->
                 <div class="relative flex flex-wrap items-center justify-between gap-2.5 mt-4 pt-3.5 border-t border-white/10">
-                    <div class="inline-flex p-1 rounded-xl bg-white/10 text-xs font-bold">
-                        <button type="button" id="lb-scope-topic" onclick="switchLeaderboardScope('topic')" class="px-3.5 py-1.5 rounded-lg transition-all">Chủ đề này</button>
-                        <button type="button" id="lb-scope-global" onclick="switchLeaderboardScope('global')" class="px-3.5 py-1.5 rounded-lg transition-all">Toàn hệ thống</button>
-                    </div>
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 text-blue-100 text-xs font-bold">
+                        <i class="fa-solid fa-layer-group text-amber-300 text-[11px]"></i> Xếp hạng trong chủ đề
+                    </span>
                     <div class="inline-flex p-1 rounded-xl bg-white/10 text-[11px] font-bold">
                         <button type="button" data-lbperiod="all" onclick="setLeaderboardPeriodFilter('all')" class="lb-period-btn px-2.5 py-1 rounded-lg transition-all">Mọi lúc</button>
                         <button type="button" data-lbperiod="week" onclick="setLeaderboardPeriodFilter('week')" class="lb-period-btn px-2.5 py-1 rounded-lg transition-all">Tuần này</button>
@@ -2742,6 +3352,8 @@
                     <button type="button" data-lbmode="matching" onclick="setLeaderboardModeFilter('matching')" class="lb-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold transition-all">Chọn nghĩa</button>
                     <button type="button" data-lbmode="fill" onclick="setLeaderboardModeFilter('fill')" class="lb-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold transition-all">Điền từ</button>
                     <button type="button" data-lbmode="fill-meaning" onclick="setLeaderboardModeFilter('fill-meaning')" class="lb-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold transition-all">Điền nghĩa</button>
+                    <button type="button" data-lbmode="dictation" onclick="setLeaderboardModeFilter('dictation')" class="lb-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold transition-all">Nghe chép</button>
+                    <button type="button" data-lbmode="pronunciation" onclick="setLeaderboardModeFilter('pronunciation')" class="lb-mode-btn px-3 py-1.5 rounded-xl text-xs font-bold transition-all">Phát âm</button>
                 </div>
                 <div class="flex items-center gap-2">
                     <span id="lb-total-players" class="text-[11px] font-bold text-slate-400">0 học viên</span>
@@ -2941,6 +3553,51 @@
             </form>
         </div>
     </div>
+
+
+    <!-- Quick Single-Word Pronunciation Check Modal -->
+    <div id="quick-mic-modal" onclick="closeQuickMicModal()" class="hidden fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
+        <div onclick="event.stopPropagation()" class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl animate-fade-in text-center">
+            <div class="flex items-center justify-between mb-3">
+                <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-extrabold uppercase tracking-wider">
+                    <i class="fa-solid fa-microphone mr-1"></i> Kiểm tra phát âm
+                </span>
+                <button type="button" onclick="closeQuickMicModal()" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <h3 id="qm-word" class="text-2xl sm:text-3xl font-extrabold text-slate-900 break-words">Word</h3>
+            <div id="qm-phonetic" class="hidden font-mono text-xs text-brand-600 mt-1"></div>
+            <div id="qm-meaning" class="text-xs sm:text-sm text-slate-500 mt-1">Nghĩa tiếng Việt</div>
+
+            <div class="flex flex-wrap items-center justify-center gap-2 mt-3">
+                <button type="button" onclick="speakQuickMicSample(1.0)" class="px-3 py-1.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-bold transition-all">
+                    <i class="fa-solid fa-volume-high mr-1"></i> Nghe mẫu
+                </button>
+                <button type="button" onclick="speakQuickMicSample(0.78)" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all">
+                    <i class="fa-solid fa-gauge-simple mr-1"></i> Chậm
+                </button>
+                <div class="inline-flex items-center gap-1 p-0.5 rounded-xl bg-slate-100">
+                    <button type="button" data-accent="en-US" onclick="setPronunciationAccent('en-US')" class="pr-accent-btn px-2 py-1 rounded-lg bg-brand-600 text-white text-[10.5px] font-bold">US</button>
+                    <button type="button" data-accent="en-GB" onclick="setPronunciationAccent('en-GB')" class="pr-accent-btn px-2 py-1 rounded-lg text-slate-600 text-[10.5px] font-semibold">UK</button>
+                </div>
+            </div>
+
+            <div class="my-5 flex flex-col items-center">
+                <button type="button" id="qm-mic-btn" onclick="toggleQuickMicListen()"
+                    class="pr-mic-btn w-20 h-20 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white shadow-lg shadow-emerald-500/30 flex items-center justify-center text-2xl transition-all active:scale-95"
+                    title="Bấm để nói vào Micro">
+                    <i class="fa-solid fa-microphone"></i>
+                </button>
+                <p id="qm-status" class="text-xs text-slate-500 mt-3 font-medium">Bấm nút Micro rồi đọc to từ tiếng Anh</p>
+            </div>
+
+            <div id="qm-result" class="hidden text-left"></div>
+        </div>
+    </div>
+
+    <!-- Zalo-Style Chat Message Context Menu (Right-Click PC / Press-and-Hold Mobile) -->
+    <div id="zl-chat-context-menu" onclick="event.stopPropagation()" class="hidden zl-ctx-menu"></div>
 
     <!-- ==================== APPLICATION LOGIC & FIREBASE ==================== -->
     <script type="module" src="app.js"></script>

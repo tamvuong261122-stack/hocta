@@ -1,7 +1,7 @@
 import {
     state, doc, setDoc, deleteDoc,
-    appId, LS_KEYS, safeStorage, hasPerm, setSaveStatus,
-    saveUserRuleQuizState, playSfx, speakText, closeModal, openConfirmModal, showToast, escapeHtml, escapeJs
+    appId, LS_KEYS, safeStorage, hasPerm, canUseFeedbackBubble, setSaveStatus,
+    saveUserRuleQuizState, recordStudyActivity, recordAdminAuditLog, playSfx, speakText, closeModal, openConfirmModal, showToast, escapeHtml, escapeJs
 } from './state.js';
 
 // ============================================================
@@ -3551,6 +3551,11 @@ window.handleSaveRule = async function(e) {
     };
 
     await saveRuleDoc(ruleObj);
+    await recordAdminAuditLog(
+        existingId ? 'rule_edit' : 'rule_create',
+        `Bài ${ruleObj.num} · ${ruleObj.title}`,
+        `Nhóm: ${ruleObj.group} · ${cleanQuiz.length} câu bài tập`
+    );
     state.activeRuleId = ruleObj.id;
     state.activeRuleGroupFilter = 'all';
     state.rulesDisplayMode = 'lesson';
@@ -3571,6 +3576,7 @@ window.confirmDeleteRule = function(ruleId) {
         `Bạn có chắc chắn muốn xóa quy tắc "${rule.title}" không?`,
         async () => {
             await deleteRuleDoc(ruleId);
+            await recordAdminAuditLog('rule_delete', `Bài ${rule.num || ''} · ${rule.title}`, `Nhóm: ${rule.group || ''}`);
             state.activeRuleId = state.appRules[0]?.id || null;
             renderEnglishRules();
             showToast('Đã xóa quy tắc.', 'success');
@@ -4346,7 +4352,7 @@ window.openRuleLessonFromSearch = function(ruleId, tabName = 'theory') {
 };
 
 window.setRulesDisplayMode = function(mode) {
-    state.rulesDisplayMode = mode === 'cheatsheet' ? 'cheatsheet' : 'lesson';
+    state.rulesDisplayMode = ['cheatsheet', 'irregular'].includes(mode) ? mode : 'lesson';
     state.rulesSearchQuery = '';
     renderEnglishRules();
 };
@@ -4411,6 +4417,7 @@ window.answerRuleQuiz = function(ruleId, qIdx, optIdx) {
         playSfx(optIdx === qItem.answer ? 'correct' : 'wrong');
     }
     saveUserRuleQuizState();
+    recordStudyActivity(1);
     renderEnglishRules();
 };
 
@@ -4476,9 +4483,10 @@ export function renderEnglishRules() {
                             <i class="fa-solid fa-plus"></i> Thêm quy tắc mới
                         </button>
                     ` : ''}
-                    <div class="inline-flex p-1 rounded-2xl bg-slate-100">
+                    <div class="inline-flex flex-wrap p-1 rounded-2xl bg-slate-100 gap-0.5">
                         ${viewSwitchBtn('lesson', 'fa-book-open', 'Học từng bài')}
                         ${viewSwitchBtn('cheatsheet', 'fa-table-cells-large', `Tra nhanh ${state.appRules.length} bài`)}
+                        ${viewSwitchBtn('irregular', 'fa-table-list', 'Động từ BQT (V1–V3)')}
                     </div>
                 </div>
             </div>
@@ -4510,6 +4518,15 @@ export function renderEnglishRules() {
             </div>
         </div>
     `;
+
+    // Nếu đang mở tab Bảng tra nhanh Động từ bất quy tắc (V1 - V2 - V3)
+    if (state.rulesDisplayMode === 'irregular' && !isSearching) {
+        root.innerHTML = `
+            ${headerHtml}
+            ${buildIrregularVerbsViewHtml()}
+        `;
+        return;
+    }
 
     // Nếu đang tìm kiếm: hiển thị ngay kết quả đầy đủ có tô sáng vàng!
     if (isSearching) {
@@ -4679,9 +4696,11 @@ export function renderEnglishRules() {
                                 <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold uppercase tracking-wider ${grpMeta.pill}">
                                     <span>Bài ${escapeHtml(rule.num)} · ${escapeHtml(grpMeta.short)}</span>
                                 </span>
-                                <button type="button" onclick="openRuleChatWidget('${escapeJs(rule.id)}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[11px] font-bold transition-all">
-                                    <i class="fa-regular fa-comment-dots"></i> Nhắn góp ý
-                                </button>
+                                ${canUseFeedbackBubble() ? `
+                                    <button type="button" onclick="openRuleChatWidget('${escapeJs(rule.id)}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[11px] font-bold transition-all">
+                                        <i class="fa-regular fa-comment-dots"></i> Nhắn góp ý
+                                    </button>
+                                ` : ''}
                                 ${isAdmin ? `
                                     <button type="button" onclick="openRuleEditorModal('${escapeJs(rule.id)}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-[11px] font-bold transition-all">
                                         <i class="fa-solid fa-pen"></i> Sửa bài này
@@ -4754,3 +4773,483 @@ export function renderEnglishRules() {
 };
 
 window.renderEnglishRules = renderEnglishRules;
+
+
+// ============================================================
+// BẢNG TRA NHANH ĐỘNG TỪ BẤT QUY TẮC (V1 - V2 - V3) + MINI-QUIZ
+// ============================================================
+export const IRREGULAR_VERBS_DATA = [
+    // Nhóm A-A-A (Giống nhau cả 3 cột)
+    { v1: 'cost', v2: 'cost', v3: 'cost', vi: 'trị giá, tốn (tiền)', p: 'AAA' },
+    { v1: 'cut', v2: 'cut', v3: 'cut', vi: 'cắt', p: 'AAA' },
+    { v1: 'hit', v2: 'hit', v3: 'hit', vi: 'đánh, va trúng', p: 'AAA' },
+    { v1: 'hurt', v2: 'hurt', v3: 'hurt', vi: 'làm đau, tổn thương', p: 'AAA' },
+    { v1: 'let', v2: 'let', v3: 'let', vi: 'để cho, cho phép', p: 'AAA' },
+    { v1: 'put', v2: 'put', v3: 'put', vi: 'đặt, để', p: 'AAA' },
+    { v1: 'read', v2: 'read', v3: 'read', vi: 'đọc (V2/V3 đọc là /red/)', p: 'AAA' },
+    { v1: 'set', v2: 'set', v3: 'set', vi: 'thiết lập, đặt', p: 'AAA' },
+    { v1: 'shut', v2: 'shut', v3: 'shut', vi: 'đóng lại, tắt', p: 'AAA' },
+    { v1: 'spread', v2: 'spread', v3: 'spread', vi: 'lan truyền, trải ra', p: 'AAA' },
+
+    // Nhóm A-B-A (V1 giống V3)
+    { v1: 'become', v2: 'became', v3: 'become', vi: 'trở thành', p: 'ABA' },
+    { v1: 'come', v2: 'came', v3: 'come', vi: 'đến, tới', p: 'ABA' },
+    { v1: 'run', v2: 'ran', v3: 'run', vi: 'chạy, vận hành', p: 'ABA' },
+    { v1: 'overcome', v2: 'overcame', v3: 'overcome', vi: 'vượt qua', p: 'ABA' },
+
+    // Nhóm A-B-B (V2 giống V3)
+    { v1: 'bring', v2: 'brought', v3: 'brought', vi: 'mang đến', p: 'ABB' },
+    { v1: 'build', v2: 'built', v3: 'built', vi: 'xây dựng', p: 'ABB' },
+    { v1: 'buy', v2: 'bought', v3: 'bought', vi: 'mua', p: 'ABB' },
+    { v1: 'catch', v2: 'caught', v3: 'caught', vi: 'bắt lấy, đón kịp', p: 'ABB' },
+    { v1: 'deal', v2: 'dealt', v3: 'dealt', vi: 'xử lý, giao dịch', p: 'ABB' },
+    { v1: 'feel', v2: 'felt', v3: 'felt', vi: 'cảm thấy', p: 'ABB' },
+    { v1: 'fight', v2: 'fought', v3: 'fought', vi: 'chiến đấu, tranh cãi', p: 'ABB' },
+    { v1: 'find', v2: 'found', v3: 'found', vi: 'tìm thấy', p: 'ABB' },
+    { v1: 'get', v2: 'got', v3: 'got/gotten', vi: 'nhận được, lấy, trở nên', p: 'ABB' },
+    { v1: 'have', v2: 'had', v3: 'had', vi: 'có, ăn uống', p: 'ABB' },
+    { v1: 'hear', v2: 'heard', v3: 'heard', vi: 'nghe thấy', p: 'ABB' },
+    { v1: 'hold', v2: 'held', v3: 'held', vi: 'cầm, giữ, tổ chức', p: 'ABB' },
+    { v1: 'keep', v2: 'kept', v3: 'kept', vi: 'giữ, tiếp tục', p: 'ABB' },
+    { v1: 'lay', v2: 'laid', v3: 'laid', vi: 'đặt, để, đẻ (trứng)', p: 'ABB' },
+    { v1: 'lead', v2: 'led', v3: 'led', vi: 'dẫn dắt, lãnh đạo', p: 'ABB' },
+    { v1: 'learn', v2: 'learnt/learned', v3: 'learnt/learned', vi: 'học hỏi', p: 'ABB' },
+    { v1: 'leave', v2: 'left', v3: 'left', vi: 'rời đi, để lại', p: 'ABB' },
+    { v1: 'lend', v2: 'lent', v3: 'lent', vi: 'cho mượn, cho vay', p: 'ABB' },
+    { v1: 'light', v2: 'lit', v3: 'lit', vi: 'thắp sáng', p: 'ABB' },
+    { v1: 'lose', v2: 'lost', v3: 'lost', vi: 'đánh mất, thua', p: 'ABB' },
+    { v1: 'make', v2: 'made', v3: 'made', vi: 'làm, chế tạo', p: 'ABB' },
+    { v1: 'mean', v2: 'meant', v3: 'meant', vi: 'có nghĩa là', p: 'ABB' },
+    { v1: 'meet', v2: 'met', v3: 'met', vi: 'gặp gỡ, đáp ứng', p: 'ABB' },
+    { v1: 'pay', v2: 'paid', v3: 'paid', vi: 'trả tiền, thanh toán', p: 'ABB' },
+    { v1: 'say', v2: 'said', v3: 'said', vi: 'nói', p: 'ABB' },
+    { v1: 'sell', v2: 'sold', v3: 'sold', vi: 'bán', p: 'ABB' },
+    { v1: 'send', v2: 'sent', v3: 'sent', vi: 'gửi đi', p: 'ABB' },
+    { v1: 'shine', v2: 'shone', v3: 'shone', vi: 'chiếu sáng', p: 'ABB' },
+    { v1: 'shoot', v2: 'shot', v3: 'shot', vi: 'bắn, quay phim', p: 'ABB' },
+    { v1: 'sit', v2: 'sat', v3: 'sat', vi: 'ngồi', p: 'ABB' },
+    { v1: 'sleep', v2: 'slept', v3: 'slept', vi: 'ngủ', p: 'ABB' },
+    { v1: 'spend', v2: 'spent', v3: 'spent', vi: 'dành (thời gian), tiêu (tiền)', p: 'ABB' },
+    { v1: 'stand', v2: 'stood', v3: 'stood', vi: 'đứng, chịu đựng', p: 'ABB' },
+    { v1: 'stick', v2: 'stuck', v3: 'stuck', vi: 'dán, gắn chặt, mắc kẹt', p: 'ABB' },
+    { v1: 'teach', v2: 'taught', v3: 'taught', vi: 'dạy học', p: 'ABB' },
+    { v1: 'tell', v2: 'told', v3: 'told', vi: 'kể, bảo, nói cho biết', p: 'ABB' },
+    { v1: 'think', v2: 'thought', v3: 'thought', vi: 'suy nghĩ', p: 'ABB' },
+    { v1: 'understand', v2: 'understood', v3: 'understood', vi: 'hiểu', p: 'ABB' },
+    { v1: 'win', v2: 'won', v3: 'won', vi: 'chiến thắng', p: 'ABB' },
+
+    // Nhóm A-B-C (Khác nhau cả 3 cột)
+    { v1: 'be', v2: 'was/were', v3: 'been', vi: 'thì, là, ở', p: 'ABC' },
+    { v1: 'begin', v2: 'began', v3: 'begun', vi: 'bắt đầu', p: 'ABC' },
+    { v1: 'bite', v2: 'bit', v3: 'bitten', vi: 'cắn', p: 'ABC' },
+    { v1: 'blow', v2: 'blew', v3: 'blown', vi: 'thổi', p: 'ABC' },
+    { v1: 'break', v2: 'broke', v3: 'broken', vi: 'làm vỡ, phá vỡ', p: 'ABC' },
+    { v1: 'choose', v2: 'chose', v3: 'chosen', vi: 'chọn lựa', p: 'ABC' },
+    { v1: 'do', v2: 'did', v3: 'done', vi: 'làm', p: 'ABC' },
+    { v1: 'draw', v2: 'drew', v3: 'drawn', vi: 'vẽ, kéo', p: 'ABC' },
+    { v1: 'drink', v2: 'drank', v3: 'drunk', vi: 'uống', p: 'ABC' },
+    { v1: 'drive', v2: 'drove', v3: 'driven', vi: 'lái xe', p: 'ABC' },
+    { v1: 'eat', v2: 'ate', v3: 'eaten', vi: 'ăn', p: 'ABC' },
+    { v1: 'fall', v2: 'fell', v3: 'fallen', vi: 'ngã, rơi, giảm xuống', p: 'ABC' },
+    { v1: 'fly', v2: 'flew', v3: 'flown', vi: 'bay', p: 'ABC' },
+    { v1: 'forbid', v2: 'forbade', v3: 'forbidden', vi: 'cấm đoán', p: 'ABC' },
+    { v1: 'forget', v2: 'forgot', v3: 'forgotten', vi: 'quên', p: 'ABC' },
+    { v1: 'forgive', v2: 'forgave', v3: 'forgiven', vi: 'tha thứ', p: 'ABC' },
+    { v1: 'freeze', v2: 'froze', v3: 'frozen', vi: 'đóng băng', p: 'ABC' },
+    { v1: 'give', v2: 'gave', v3: 'given', vi: 'cho, tặng', p: 'ABC' },
+    { v1: 'go', v2: 'went', v3: 'gone', vi: 'đi', p: 'ABC' },
+    { v1: 'grow', v2: 'grew', v3: 'grown', vi: 'phát triển, trồng, lớn lên', p: 'ABC' },
+    { v1: 'hide', v2: 'hid', v3: 'hidden', vi: 'giấu, trốn', p: 'ABC' },
+    { v1: 'know', v2: 'knew', v3: 'known', vi: 'biết, quen biết', p: 'ABC' },
+    { v1: 'lie', v2: 'lay', v3: 'lain', vi: 'nằm xuống', p: 'ABC' },
+    { v1: 'ride', v2: 'rode', v3: 'ridden', vi: 'cưỡi, đạp xe', p: 'ABC' },
+    { v1: 'ring', v2: 'rang', v3: 'rung', vi: 'rung chuông, gọi điện', p: 'ABC' },
+    { v1: 'rise', v2: 'rose', v3: 'risen', vi: 'mọc lên, tăng lên', p: 'ABC' },
+    { v1: 'see', v2: 'saw', v3: 'seen', vi: 'nhìn thấy, gặp', p: 'ABC' },
+    { v1: 'shake', v2: 'shook', v3: 'shaken', vi: 'lắc, rung', p: 'ABC' },
+    { v1: 'show', v2: 'showed', v3: 'shown', vi: 'cho xem, thể hiện', p: 'ABC' },
+    { v1: 'sing', v2: 'sang', v3: 'sung', vi: 'hát', p: 'ABC' },
+    { v1: 'sink', v2: 'sank', v3: 'sunk', vi: 'chìm xuống', p: 'ABC' },
+    { v1: 'speak', v2: 'spoke', v3: 'spoken', vi: 'nói (ngôn ngữ)', p: 'ABC' },
+    { v1: 'steal', v2: 'stole', v3: 'stolen', vi: 'ăn trộm', p: 'ABC' },
+    { v1: 'swim', v2: 'swam', v3: 'swum', vi: 'bơi lội', p: 'ABC' },
+    { v1: 'take', v2: 'took', v3: 'taken', vi: 'lấy, mang, mất (thời gian)', p: 'ABC' },
+    { v1: 'tear', v2: 'tore', v3: 'torn', vi: 'xé rách', p: 'ABC' },
+    { v1: 'throw', v2: 'threw', v3: 'thrown', vi: 'ném, vứt', p: 'ABC' },
+    { v1: 'wake', v2: 'woke', v3: 'woken', vi: 'thức dậy', p: 'ABC' },
+    { v1: 'wear', v2: 'wore', v3: 'worn', vi: 'mặc, đeo, đội', p: 'ABC' },
+    { v1: 'write', v2: 'wrote', v3: 'written', vi: 'viết', p: 'ABC' }
+];
+
+const IRREG_PATTERN_META = {
+    all: { label: 'Tất cả', badge: 'bg-slate-100 text-slate-700 border-slate-200' },
+    AAA: { label: 'Giống cả 3 (A-A-A)', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+    ABB: { label: 'V2 = V3 (A-B-B)', badge: 'bg-blue-50 text-brand-700 border-blue-200' },
+    ABA: { label: 'V1 = V3 (A-B-A)', badge: 'bg-amber-50 text-amber-700 border-amber-200' },
+    ABC: { label: 'Khác cả 3 (A-B-C)', badge: 'bg-violet-50 text-violet-700 border-violet-200' }
+};
+
+state.irregPatternFilter = 'all';
+state.irregSearchQuery = '';
+state.irregSubMode = 'table'; // 'table' | 'quiz'
+state.irregQuiz = {
+    queue: [],
+    index: 0,
+    score: 0,
+    answered: false,
+    lastResult: null,
+    wrong: []
+};
+
+export function getFilteredIrregularVerbs() {
+    const q = (state.irregSearchQuery || '').trim();
+    const pat = state.irregPatternFilter || 'all';
+    return IRREGULAR_VERBS_DATA.filter(item => {
+        if (pat !== 'all' && item.p !== pat) return false;
+        if (!q) return true;
+        return textMatchesSearch(`${item.v1} ${item.v2} ${item.v3} ${item.vi}`, q);
+    });
+}
+
+window.setIrregPatternFilter = function(pat) {
+    state.irregPatternFilter = pat || 'all';
+    renderEnglishRules();
+};
+
+window.onIrregSearchInput = function(val) {
+    state.irregSearchQuery = val || '';
+    const hadFocus = document.activeElement?.id === 'irreg-search-input';
+    const selStart = hadFocus ? document.activeElement.selectionStart : null;
+    renderEnglishRules();
+    if (hadFocus) {
+        const inp = document.getElementById('irreg-search-input');
+        if (inp) {
+            inp.focus();
+            if (typeof selStart === 'number') inp.setSelectionRange(selStart, selStart);
+        }
+    }
+};
+
+window.setIrregSubMode = function(mode) {
+    state.irregSubMode = mode === 'quiz' ? 'quiz' : 'table';
+    if (state.irregSubMode === 'quiz' && state.irregQuiz.queue.length === 0) {
+        startIrregQuiz(10);
+        return;
+    }
+    renderEnglishRules();
+};
+
+window.speakIrregTriple = function(v1, v2, v3) {
+    const clean = (s) => String(s || '').split('/')[0].trim();
+    speakText(`${clean(v1)}, ${clean(v2)}, ${clean(v3)}`, 0.88);
+};
+
+window.startIrregQuiz = function(count = 10, customList = null) {
+    const pool = Array.isArray(customList) && customList.length > 0
+        ? [...customList]
+        : getFilteredIrregularVerbs();
+    if (pool.length === 0) {
+        showToast('Không có động từ nào trong bộ lọc hiện tại!', 'info');
+        return;
+    }
+    const shuffled = [...pool].sort(() => Math.random() - 0.5);
+    const chosen = count > 0 ? shuffled.slice(0, Math.min(count, shuffled.length)) : shuffled;
+    state.irregSubMode = 'quiz';
+    state.irregQuiz = {
+        queue: chosen,
+        index: 0,
+        score: 0,
+        answered: false,
+        lastResult: null,
+        wrong: []
+    };
+    renderEnglishRules();
+    setTimeout(() => document.getElementById('irreg-quiz-v2')?.focus(), 60);
+};
+
+function matchesIrregForm(userVal, expectedForm) {
+    const u = String(userVal || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!u) return false;
+    const exp = String(expectedForm || '').trim().toLowerCase();
+    if (u === exp) return true;
+    const alts = exp.split('/').map(s => s.trim()).filter(Boolean);
+    return alts.includes(u);
+}
+
+window.handleIrregQuizSubmit = function(e) {
+    e.preventDefault();
+    const qz = state.irregQuiz;
+    if (!qz || qz.answered || qz.index >= qz.queue.length) return;
+    const item = qz.queue[qz.index];
+    const v2Val = (document.getElementById('irreg-quiz-v2')?.value || '').trim();
+    const v3Val = (document.getElementById('irreg-quiz-v3')?.value || '').trim();
+    if (!v2Val || !v3Val) {
+        showToast('Hãy điền đầy đủ cả cột V2 và V3!', 'info');
+        return;
+    }
+
+    const ok2 = matchesIrregForm(v2Val, item.v2);
+    const ok3 = matchesIrregForm(v3Val, item.v3);
+    const allOk = ok2 && ok3;
+
+    qz.answered = true;
+    qz.lastResult = { ok2, ok3, allOk, v2Val, v3Val };
+    if (allOk) {
+        qz.score++;
+        playSfx('correct');
+    } else {
+        qz.wrong.push(item);
+        playSfx('wrong');
+    }
+    recordStudyActivity(1);
+    renderEnglishRules();
+    setTimeout(() => document.getElementById('irreg-quiz-next-btn')?.focus(), 50);
+};
+
+window.nextIrregQuizQuestion = function() {
+    const qz = state.irregQuiz;
+    if (!qz) return;
+    qz.index++;
+    qz.answered = false;
+    qz.lastResult = null;
+    if (qz.index >= qz.queue.length) {
+        playSfx('victory', qz.score / Math.max(1, qz.queue.length) >= 0.8 ? 'high' : 'normal');
+    }
+    renderEnglishRules();
+    if (qz.index < qz.queue.length) {
+        setTimeout(() => document.getElementById('irreg-quiz-v2')?.focus(), 50);
+    }
+};
+
+export function buildIrregularVerbsViewHtml() {
+    const filtered = getFilteredIrregularVerbs();
+    const isQuiz = state.irregSubMode === 'quiz';
+    const qz = state.irregQuiz;
+
+    const topControls = `
+        <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-5 mb-5 space-y-4 animate-fade-in">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div>
+                    <h3 class="text-lg sm:text-xl font-extrabold text-slate-900 flex items-center gap-2">
+                        <i class="fa-solid fa-table-list text-brand-600"></i>
+                        <span>Bảng Động Từ Bất Quy Tắc (${IRREGULAR_VERBS_DATA.length} từ thông dụng nhất)</span>
+                    </h3>
+                    <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Phân theo 4 quy luật biến đổi giúp thuộc cực nhanh · Bấm vào từng từ để nghe phát âm chuẩn.</p>
+                </div>
+                <div class="inline-flex p-1 rounded-2xl bg-slate-100 self-start shrink-0">
+                    <button type="button" onclick="setIrregSubMode('table')"
+                        class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 ${!isQuiz ? 'bg-brand-600 text-white shadow-xs' : 'text-slate-600 hover:bg-white'}">
+                        <i class="fa-solid fa-table text-xs"></i> Bảng tra nhanh
+                    </button>
+                    <button type="button" onclick="setIrregSubMode('quiz')"
+                        class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 ${isQuiz ? 'bg-brand-600 text-white shadow-xs' : 'text-slate-600 hover:bg-white'}">
+                        <i class="fa-solid fa-pen-to-square text-xs"></i> Luyện điền V2–V3
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                    ${Object.entries(IRREG_PATTERN_META).map(([k, m]) => {
+                        const cnt = k === 'all' ? IRREGULAR_VERBS_DATA.length : IRREGULAR_VERBS_DATA.filter(v => v.p === k).length;
+                        const isAct = state.irregPatternFilter === k;
+                        return `
+                            <button type="button" onclick="setIrregPatternFilter('${k}')"
+                                class="px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border transition-all ${isAct ? 'bg-slate-900 text-white border-slate-900 shadow-2xs' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">
+                                ${escapeHtml(m.label)} (${cnt})
+                            </button>
+                        `;
+                    }).join('')}
+                </div>
+
+                ${!isQuiz ? `
+                    <div class="relative sm:w-64 shrink-0">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input id="irreg-search-input" type="text" value="${escapeHtml(state.irregSearchQuery || '')}" oninput="onIrregSearchInput(this.value)"
+                            placeholder="Tìm V1, V2, V3 hoặc nghĩa..."
+                            class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-xs font-medium outline-none focus:border-brand-500">
+                    </div>
+                ` : `
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <span class="text-xs text-slate-500 font-semibold">Số câu:</span>
+                        <button type="button" onclick="startIrregQuiz(10)" class="px-2.5 py-1.5 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-bold">10 câu</button>
+                        <button type="button" onclick="startIrregQuiz(20)" class="px-2.5 py-1.5 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 text-xs font-bold">20 câu</button>
+                        <button type="button" onclick="startIrregQuiz(0)" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Tất cả (${filtered.length})</button>
+                    </div>
+                `}
+            </div>
+        </div>
+    `;
+
+    if (isQuiz) {
+        const total = qz.queue.length;
+        if (total === 0) {
+            return topControls + `
+                <div class="bg-white rounded-3xl p-10 border border-slate-200/80 text-center shadow-sm">
+                    <p class="text-sm font-semibold text-slate-600 mb-3">Bấm chọn số câu để bắt đầu luyện điền V2 và V3!</p>
+                    <button type="button" onclick="startIrregQuiz(10)" class="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold">Bắt đầu 10 câu</button>
+                </div>
+            `;
+        }
+        if (qz.index >= total) {
+            const acc = Math.round((qz.score / total) * 100);
+            return topControls + `
+                <div class="bg-white rounded-3xl p-7 border border-slate-200/80 shadow-sm max-w-2xl mx-auto text-center animate-fade-in">
+                    <div class="w-16 h-16 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-3xl mx-auto mb-3">
+                        <i class="fa-solid fa-trophy"></i>
+                    </div>
+                    <h4 class="text-2xl font-extrabold text-slate-900">Hoàn thành luyện Động từ BQT!</h4>
+                    <p class="text-sm text-slate-500 mt-1 mb-5">Bạn điền đúng cả V2 & V3 cho <b class="text-emerald-600">${qz.score}/${total}</b> động từ (${acc}%).</p>
+                    ${qz.wrong.length > 0 ? `
+                        <div class="text-left mb-5 p-4 rounded-2xl bg-rose-50/70 border border-rose-200/80 space-y-2 max-h-56 overflow-y-auto">
+                            <div class="text-xs font-extrabold uppercase text-rose-600">Động từ cần nhớ lại (${qz.wrong.length}):</div>
+                            ${qz.wrong.map(w => `
+                                <div class="flex items-center justify-between gap-2 text-xs sm:text-sm bg-white px-3 py-2 rounded-xl border border-rose-100">
+                                    <div>
+                                        <b class="text-slate-900">${escapeHtml(w.v1)}</b>
+                                        <span class="text-slate-400 mx-1">→</span>
+                                        <b class="text-brand-700">${escapeHtml(w.v2)}</b>
+                                        <span class="text-slate-400 mx-1">→</span>
+                                        <b class="text-violet-700">${escapeHtml(w.v3)}</b>
+                                        <span class="text-slate-500 ml-1.5">(${escapeHtml(w.vi)})</span>
+                                    </div>
+                                    <button type="button" onclick="speakIrregTriple('${escapeJs(w.v1)}','${escapeJs(w.v2)}','${escapeJs(w.v3)}')" class="text-brand-600 hover:text-brand-700 p-1"><i class="fa-solid fa-volume-high text-xs"></i></button>
+                                </div>
+                            `).join('')}
+                        </div>
+                    ` : ''}
+                    <div class="flex flex-wrap justify-center gap-2.5">
+                        ${qz.wrong.length > 0 ? `<button type="button" onclick="startIrregQuiz(0, state.irregQuiz.wrong)" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold">Ôn lại ${qz.wrong.length} từ sai</button>` : ''}
+                        <button type="button" onclick="startIrregQuiz(10)" class="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold">Luyện lượt mới (10 từ)</button>
+                        <button type="button" onclick="setIrregSubMode('table')" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold">Về bảng tra</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        const cur = qz.queue[qz.index];
+        const pm = IRREG_PATTERN_META[cur.p] || IRREG_PATTERN_META.ABC;
+        const pct = Math.round((qz.index / total) * 100);
+        const res = qz.lastResult;
+
+        return topControls + `
+            <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-sm max-w-2xl mx-auto animate-fade-in">
+                <div class="flex items-center justify-between text-xs font-bold mb-2">
+                    <span class="text-slate-500">Câu <b class="text-brand-600">${qz.index + 1}</b> / ${total}</span>
+                    <span class="text-emerald-600">Đúng: ${qz.score}</span>
+                </div>
+                <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden mb-6">
+                    <div class="h-full bg-gradient-to-r from-brand-500 to-emerald-500 transition-all duration-300" style="width:${pct}%"></div>
+                </div>
+
+                <div class="text-center mb-6">
+                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[11px] font-bold mb-2 ${pm.badge}">Nhóm ${escapeHtml(cur.p)}</span>
+                    <div class="flex items-center justify-center gap-3">
+                        <h4 class="text-3xl sm:text-4xl font-extrabold text-slate-900">${escapeHtml(cur.v1)}</h4>
+                        <button type="button" onclick="speakText('${escapeJs(cur.v1)}')" class="w-10 h-10 rounded-full bg-brand-50 hover:bg-brand-100 text-brand-600 flex items-center justify-center" title="Nghe V1">
+                            <i class="fa-solid fa-volume-high"></i>
+                        </button>
+                    </div>
+                    <p class="text-sm text-slate-500 mt-1 font-medium">${escapeHtml(cur.vi)}</p>
+                </div>
+
+                <form onsubmit="handleIrregQuizSubmit(event)" class="space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1.5">Quá khứ đơn (V2)</label>
+                            <input id="irreg-quiz-v2" type="text" autocomplete="off" ${qz.answered ? 'disabled' : ''} value="${escapeHtml(res?.v2Val || '')}" placeholder="Nhập V2..."
+                                class="w-full px-4 py-3 rounded-2xl border-2 text-center font-bold text-base outline-none transition-all ${!qz.answered ? 'border-slate-200 focus:border-brand-500' : (res.ok2 ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-rose-500 bg-rose-50 text-rose-800')}">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-600 uppercase mb-1.5">Quá khứ phân từ (V3)</label>
+                            <input id="irreg-quiz-v3" type="text" autocomplete="off" ${qz.answered ? 'disabled' : ''} value="${escapeHtml(res?.v3Val || '')}" placeholder="Nhập V3..."
+                                class="w-full px-4 py-3 rounded-2xl border-2 text-center font-bold text-base outline-none transition-all ${!qz.answered ? 'border-slate-200 focus:border-violet-500' : (res.ok3 ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-rose-500 bg-rose-50 text-rose-800')}">
+                        </div>
+                    </div>
+
+                    ${qz.answered ? `
+                        <div class="p-4 rounded-2xl border text-sm font-semibold flex flex-wrap items-center justify-between gap-2 ${res.allOk ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'}">
+                            <div>
+                                <i class="fa-solid ${res.allOk ? 'fa-circle-check text-emerald-600' : 'fa-circle-xmark text-rose-600'} mr-1.5"></i>
+                                ${res.allOk ? 'Chính xác tuyệt đối!' : `Đáp án chuẩn: <b>${escapeHtml(cur.v1)}</b> → <b>${escapeHtml(cur.v2)}</b> → <b>${escapeHtml(cur.v3)}</b>`}
+                            </div>
+                            <button type="button" onclick="speakIrregTriple('${escapeJs(cur.v1)}','${escapeJs(cur.v2)}','${escapeJs(cur.v3)}')"
+                                class="px-3 py-1 rounded-xl bg-white border border-slate-200 text-brand-700 text-xs font-bold hover:bg-brand-50">
+                                <i class="fa-solid fa-volume-high mr-1"></i>Nghe 3 dạng
+                            </button>
+                        </div>
+                        <button id="irreg-quiz-next-btn" type="button" onclick="nextIrregQuizQuestion()"
+                            class="w-full py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold shadow-sm transition-all">
+                            ${qz.index >= total - 1 ? 'Xem kết quả' : 'Động từ tiếp theo'} <i class="fa-solid fa-arrow-right ml-1.5"></i>
+                        </button>
+                    ` : `
+                        <button type="submit" class="w-full py-3 rounded-2xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-md shadow-brand-600/20 transition-all">
+                            Kiểm tra V2 & V3
+                        </button>
+                    `}
+                </form>
+            </div>
+        `;
+    }
+
+    // Table Mode
+    return topControls + `
+        <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden animate-fade-in">
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-[640px] text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-xs font-extrabold text-slate-500 uppercase">
+                            <th class="py-3.5 px-4 w-12 text-center">#</th>
+                            <th class="py-3.5 px-4">Nguyên mẫu (V1)</th>
+                            <th class="py-3.5 px-4">Quá khứ đơn (V2)</th>
+                            <th class="py-3.5 px-4">Quá khứ phân từ (V3)</th>
+                            <th class="py-3.5 px-4">Nghĩa tiếng Việt</th>
+                            <th class="py-3.5 px-4 text-center">Nhóm</th>
+                            <th class="py-3.5 px-4 text-right">Nghe</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 text-sm">
+                        ${filtered.length === 0 ? `
+                            <tr>
+                                <td colspan="7" class="py-10 text-center text-slate-400">Không tìm thấy động từ nào khớp với "${escapeHtml(state.irregSearchQuery)}".</td>
+                            </tr>
+                        ` : filtered.map((v, idx) => {
+                            const pm = IRREG_PATTERN_META[v.p] || IRREG_PATTERN_META.ABC;
+                            const cleanFirst = (str) => String(str).split('/')[0].trim();
+                            return `
+                                <tr class="hover:bg-slate-50/70 transition-colors">
+                                    <td class="py-3 px-4 text-center text-xs font-mono text-slate-400">${idx + 1}</td>
+                                    <td class="py-3 px-4">
+                                        <button type="button" onclick="speakText('${escapeJs(cleanFirst(v.v1))}')" class="font-extrabold text-slate-900 hover:text-brand-600 transition-colors inline-flex items-center gap-1.5">
+                                            <span>${escapeHtml(v.v1)}</span>
+                                        </button>
+                                    </td>
+                                    <td class="py-3 px-4">
+                                        <button type="button" onclick="speakText('${escapeJs(cleanFirst(v.v2))}')" class="px-2.5 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 font-bold text-xs sm:text-sm transition-colors">
+                                            ${escapeHtml(v.v2)}
+                                        </button>
+                                    </td>
+                                    <td class="py-3 px-4">
+                                        <button type="button" onclick="speakText('${escapeJs(cleanFirst(v.v3))}')" class="px-2.5 py-1 rounded-lg bg-violet-50 hover:bg-violet-100 text-violet-700 font-bold text-xs sm:text-sm transition-colors">
+                                            ${escapeHtml(v.v3)}
+                                        </button>
+                                    </td>
+                                    <td class="py-3 px-4 text-slate-600 font-medium">${escapeHtml(v.vi)}</td>
+                                    <td class="py-3 px-4 text-center">
+                                        <span class="px-2 py-0.5 rounded-full border text-[10.5px] font-bold ${pm.badge}">${escapeHtml(v.p)}</span>
+                                    </td>
+                                    <td class="py-3 px-4 text-right">
+                                        <button type="button" onclick="speakIrregTriple('${escapeJs(v.v1)}','${escapeJs(v.v2)}','${escapeJs(v.v3)}')"
+                                            class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-brand-600 text-slate-600 hover:text-white text-xs font-bold transition-all inline-flex items-center gap-1" title="Đọc cả 3 dạng V1 - V2 - V3">
+                                            <i class="fa-solid fa-volume-high text-[10px]"></i> 3 dạng
+                                        </button>
+                                    </td>
+                                </tr>
+                            `;
+                        }).join('')}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    `;
+}
